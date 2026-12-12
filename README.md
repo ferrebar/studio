@@ -1,9 +1,9 @@
-# Ferrebar Studio
+# Ferrebar UI Showcase
 
-Explore the same Ferron components in a music player, a settings panel and a
-game menu. Change the theme, rearrange the workspace and inspect the Ferron
-code for the current preview. Studio embeds three original tracks, their
-cover art, the grid shader and the icons.
+Studio is a Linux demo for [Ferrebar UI](https://pkg.ferron-lang.dev/@ferrebar/ui).
+Try the same components in a music player, a settings panel and a game menu.
+Change the theme, dock a panel or open **Code** to see how the current
+preview is built. The demo includes three original tracks and their cover art.
 
 ![Ferrebar Studio displaying the player, components and properties](https://raw.githubusercontent.com/ferrebar/studio/main/studio.png)
 
