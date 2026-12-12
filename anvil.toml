@@ -1,0 +1,18 @@
+[package]
+name = "studio"
+version = "0.1.0"
+ferron = ">=0.11.0-alpha.5"
+license = "MIT"
+
+[dependencies]
+ui_windows = { path = "../ui_windows" }
+ui_workspace = { path = "../ui_workspace" }
+ui_dock = { path = "../ui_dock" }
+ui = { path = "../ui" }
+draw = { path = "../draw" }
+desktop = { path = "../desktop" }
+studio_panels = { path = "../studio_panels" }
+ui_kit = { path = "../ui_kit" }
+audio = { path = "../audio" }
+ui_vk = { path = "../ui_vk" }
+ui_text = { path = "../ui_text" }

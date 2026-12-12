@@ -1,0 +1,144 @@
+use std.env.Env
+use std.time.Instant
+use std.bytes.Bytes
+use audio.mixer.{Audio, Sound}
+use pkg.model.Model
+
+#[embed("../assets/0.ogg")]
+const SUNSET: Bytes
+#[embed("../assets/1.ogg")]
+const NIGHTS: Bytes
+#[embed("../assets/2.ogg")]
+const LIGHT: Bytes
+
+pub struct Player {
+  a: Sound, b: Sound, c: Sound, env: Env, start: Instant
+}
+
+impl Player {
+  pub fn new(env: Env, enabled: Bool) -> Player {
+    let mixer = Audio.open(enabled)
+    if enabled && !mixer.is_active() {
+      env.console.print("OpenAL unavailable, running silently")
+    }
+    return Player {
+      a: mixer.effect(SUNSET),
+      b: mixer.effect(NIGHTS),
+      c: mixer.effect(LIGHT),
+      env: env,
+      start: env.clock.now()
+    }
+  }
+}
+
+pub(pkg) fn sync(sound: Sound, m: mut Model, now: f64) -> Bool {
+  var p = m.panels
+  let length = p.duration().to_f64()
+  let restart = m.last_track!=p.track || !m.was_playing || m.last_position!=p.position
+  let gain = if p.muted {
+    0.0
+  } else {
+    f64.from(p.volume)
+  }
+  sound.set_volume(gain)
+  var refresh = false
+  if p.playing {
+    if restart {
+      if p.position>=1.0f32 {
+        p.position = 0.0f32
+        refresh = true
+      }
+      sound.stop()
+      sound.seek(f64.from(p.position) * length)
+      sound.play()
+    } else {
+      var position = f64.from(p.position) * length + (now - m.last_time).max(0.0)
+      if sound.is_ready() {
+        position = if sound.is_playing() {
+          sound.position_seconds()
+        } else {
+          length
+        }
+      }
+      if position>=length {
+        p.playing = false
+        p.position = 0.0f32
+        sound.stop()
+      } else {
+        p.position = (position / length).to_f32()
+      }
+      refresh = p.position!=m.last_position || !p.playing
+    }
+  } else if m.was_playing {
+    sound.stop()
+  }
+  m.last_position = p.position
+  m.last_track = p.track
+  m.last_time = now
+  m.was_playing = p.playing
+  m.panels = p
+  return refresh
+}
+
+pub fn pump(player: Player, m: mut Model) -> Bool {
+  let t = player.env.clock.since(player.start).as_seconds_f64()
+  let hint = m.tick(t)
+  if !m.was_playing && !m.panels.playing {
+    return hint
+  }
+  if m.last_track!=m.panels.track {
+    player.a.stop()
+    player.b.stop()
+    player.c.stop()
+  }
+  let changed = match m.panels.track {
+    0 => sync(player.a, mut m, t)
+    1 => sync(player.b, mut m, t)
+    _ => sync(player.c, mut m, t)
+  }
+  return hint || changed
+}
+
+#[test("OpenAL loopback decodes all three pieces at the indicated duration")]
+fn tracks() -> Unit {
+  let audio = Audio.offline()
+  let music = [SUNSET, NIGHTS, LIGHT]
+  let lengths = [218.0, 184.0, 206.0]
+  for i in 0..3 {
+    let clip = audio.effect(music[i])
+    expect.equal(clip.is_ready(), true)
+    expect.equal((clip.duration_seconds() - lengths[i]).abs()<0.01, true)
+    var m = Model.new(932, 636, true)
+    m.panels.track = i
+    m.panels.playing = true
+    m.panels.position = 0.5f32
+    sync(clip, mut m, 0.0)
+    let output = audio.mix(4800)
+    var peak = 0.0f32
+    for v in output {
+      peak = peak.max(v.abs())
+    }
+    expect.equal(peak>0.001f32, true)
+    sync(clip, mut m, 0.1)
+    expect.equal(m.panels.position>0.5f32, true)
+    m.panels.playing = false
+    sync(clip, mut m, 0.2)
+    expect.equal(clip.is_playing(), false)
+  }
+}
+
+#[test("silent transport tracks monotonic time, seeks and stops at the end")]
+fn silent() -> Unit {
+  let audio = Audio.open(false)
+  let clip = audio.effect(SUNSET)
+  var m = Model.new(932, 636, true)
+  m.panels.playing = true
+  sync(clip, mut m, 10.0)
+  sync(clip, mut m, 45.0)
+  expect.equal((m.panels.position - 0.5f32).abs()<0.0001f32, true)
+  m.panels.position = 0.98f32
+  sync(clip, mut m, 46.0)
+  sync(clip, mut m, 52.0)
+  expect.equal(m.panels.playing, false)
+  expect.equal(m.panels.position, 0.0f32)
+}

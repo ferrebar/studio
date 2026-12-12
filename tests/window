@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Use only a private display and disposable desktop state.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK I3SOCK HYPRLAND_INSTANCE_SIGNATURE
+unset DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS XAUTHORITY XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME
+mkdir -p target/tmp
+export TMPDIR="$PWD/target/tmp"
+sandbox=$(mktemp -d "$TMPDIR/studio.XXXXXXXX")
+trap 'rm -rf "$sandbox"' EXIT
+export XDG_RUNTIME_DIR="$sandbox" HOME="$sandbox" XDG_SESSION_TYPE=x11
+export GIO_USE_VFS=local GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_USE_PORTAL=0
+export GTK_IM_MODULE=gtk-im-context-simple
+timeout 90 dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' python3 tests/window.py

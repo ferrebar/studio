@@ -1,0 +1,630 @@
+use std.json
+use ui_windows.{Frame, Window}
+use ui_workspace.{Bounds, Side, Axis}
+use ui_dock.{Desk, Region, Tool}
+use studio_panels.{Panels, Msg}
+use desktop.{InputKind, InputEvent, WindowAction, Response}
+
+pub struct Model {
+  pub shader: Bool,
+  pub focus: String, pub tip: String, pub hover: String, pub since: f64, pub tx: Int, pub ty: Int,
+  pub desk: Desk, pub panels: Panels, pub width: Int, pub height: Int, pub custom: Bool, pub maximized: Bool,
+  pub docking: Bool, pub selected: String, pub menu: String, pub mx: Int, pub my: Int,
+  pub last_track: Int, pub last_position: f32, pub last_time: f64, pub was_playing: Bool, pub changes: Int,
+}
+
+#[derive(Data)]
+struct Preferences {
+  version: Int, layout: String, dark: Bool, kit: Int
+}
+
+fn area(w: Int, h: Int) -> Bounds {
+  return Bounds.new(10, 110, w - 20, h - 158)
+}
+
+fn floating(k: String, b: Bounds) -> Frame {
+  let w = match k {
+    "parts" => (b.w * 22 / 100).clamp(180, 228)
+    "look" => (b.w * 24 / 100).clamp(205, 256)
+    "sample" => (b.w * 38 / 100).clamp(295, 374)
+    _ => 344
+  }
+  let h = match k {
+    "parts" => 370
+    "look" => 402
+    _ => 442
+  }
+  let x = match k {
+    "parts" => 2
+    "look" => 98
+    "sample" => 47
+    _ => 8
+  }
+  let y = match k {
+    "parts" => 24
+    "look" => 69
+    _ => 46
+  }
+  return Frame.new(b.x + (b.w - w) * x / 100, b.y + (b.h - h) * y / 100, w, h)
+}
+
+fn panel(k: String, name: String, min: Int, b: Bounds, docking: Bool) -> Window {
+  return Window.new(name).id(k).minimum(min, 129).header_height(39).bounds(floating(k, b))
+    .snappable(true).dockable(docking).tabbable(docking).persistent(true).group("studio")
+}
+
+fn standard(desk: mut Desk, docking: Bool) -> Unit {
+  let b = desk.board
+  var clean = Desk.new(b)
+  clean.add(panel("parts", "Компоненты", 156, b, docking))
+  clean.add(panel("look", "Свойства", 170, b, docking))
+  clean.add(panel("sample", "Пример", 236, b, docking))
+  clean.add(panel("source", "Код", 165, b, docking))
+  if docking {
+    clean.state.ws.dock("parts", "", Side.Tabs)
+    clean.state.ws.dock("sample", "", Side.Right)
+    clean.state.ws.dock("look", "sample", Side.Right)
+    clean.state.ws.dock("source", "look", Side.Tabs)
+    clean.state.ws.select("look")
+    clean.state.ws.ratio("", 0.236)
+    clean.state.ws.ratio("b", 0.618)
+    clean.state.ws.select("sample")
+  } else {
+    clean.state.windows.show("source", false)
+  }
+  desk.state = clean.state
+}
+
+impl Model {
+  pub fn new(w: Int, h: Int, docking: Bool) -> Model {
+    var desk = Desk.new(area(w, h))
+    standard(mut desk, docking)
+    return Model {
+      shader: false,
+      focus: "",
+      tip: "",
+      hover: "",
+      since: -1.0,
+      tx: 0,
+      ty: 0,
+      desk: desk,
+      panels: Panels.new(),
+      width: w,
+      height: h,
+      custom: false,
+      maximized: false,
+      docking: docking,
+      selected: "sample",
+      menu: "",
+      mx: 0,
+      my: 0,
+      last_track: -1,
+      last_position: 0.0f32,
+      last_time: 0.0,
+      was_playing: false,
+      changes: 0
+    }
+  }
+  pub fn name(self, k: String) -> String {
+    if k=="sample" {
+      return self.panels.title()
+    }
+    return self.desk.window(k).title
+  }
+  pub fn visible(self, k: String) -> Bool {
+    for p in self.desk.layout().panes {
+      if p.key==k {
+        return true
+      }
+    }
+    return false
+  }
+  pub fn save(self) -> String {
+    return json.encode(
+      Preferences { version: 1, layout: self.desk.save(), dark: self.panels.dark, kit: self.panels.kit }
+    ).compact()
+  }
+  pub fn restore(mut self, data: String) -> Bool {
+    if data.byte_len()>4000000 {
+      return false
+    }
+    if let Ok(saved) = Preferences.from_json(data) {
+      var desk = self.desk
+      if saved.version!=1 || saved.kit<0 || saved.kit>2 || !desk.load(saved.layout) || !desk.window("sample").visible {
+        return false
+      }
+      self.desk = desk
+      self.panels.dark = saved.dark
+      self.panels.switch_kit(saved.kit)
+      return true
+    }
+    return false
+  }
+  pub fn tick(mut self, now: f64) -> Bool {
+    if self.hover=="" || self.tip!="" {
+      return false
+    }
+    if self.since<0.0 {
+      self.since = now
+    }
+    if now - self.since<0.62 {
+      return false
+    }
+    self.tip = self.hover
+    return true
+  }
+  fn reveal(mut self, key: String) -> Unit {
+    self.desk.state.zoom = ""
+    let was_hidden = !self.desk.window(key).visible
+    self.desk.state.windows.show(key, true)
+    if !self.desk.state.ws.select(key) && was_hidden && self.docking && !self.desk.state.ws.keys().is_empty() {
+      if key=="source" && self.desk.state.ws.contains("look") {
+        self.desk.state.ws.dock(key, "look", Side.Tabs)
+      } else if key=="look" && self.desk.state.ws.contains("source") {
+        self.desk.state.ws.dock(key, "source", Side.Tabs)
+        self.desk.state.ws.reorder(key, 0)
+      } else {
+        self.desk.state.ws.dock(
+          key,
+          "",
+          if key=="parts" {
+            Side.Left
+          } else {
+            Side.Right
+          }
+        )
+      }
+    }
+    self.selected = key
+  }
+  fn toggle(mut self, k: String) -> Unit {
+    let before = self.desk.state
+    self.desk.remember(before)
+    if self.visible(k) {
+      self.desk.state.zoom = ""
+      self.desk.state.ws.remove(k)
+      self.desk.state.windows.show(k, false)
+      self.selected = "sample"
+    } else {
+      self.reveal(k)
+    }
+  }
+  fn preset(mut self, free: Bool) -> Unit {
+    let previous = self.desk.state
+    let code = self.visible("source")
+    self.desk.remember(previous)
+    standard(mut self.desk, self.docking)
+    if free {
+      self.desk.state.ws.clear()
+      self.desk.state.windows.show("source", code)
+    }
+    self.selected = "sample"
+  }
+  fn choose(mut self, i: Int) -> Unit {
+    self.panels.switch_kit(i)
+    self.selected = "sample"
+    if self.desk.state.zoom!="" {
+      self.desk.state.zoom = "sample"
+    }
+    if !self.desk.state.ws.select("sample") {
+      self.desk.state.windows.raise("sample")
+      if self.desk.window("sample").folded {
+        self.desk.state.windows.fold("sample")
+      }
+    }
+  }
+  pub fn action(mut self, action: String) -> Unit {
+    self.menu = ""
+    self.panels.status = ""
+    let k = self.selected
+    match action {
+      "theme" => self.panels.dark = !self.panels.dark
+      "parts"|"source"|"look" => self.toggle(action)
+      "undo" => {
+        self.desk.undo()
+      }
+      "free" => self.preset(true)
+      "default" => self.preset(false)
+      "player" => self.choose(0)
+      "settings" => self.choose(1)
+      "game" => self.choose(2)
+      "zoom" => {
+        if self.desk.state.ws.contains(k) {
+          self.desk.state.zoom = if self.desk.state.zoom==k {
+            ""
+          } else {
+            k
+          }
+        } else {
+          self.desk.state.windows.zoom(k)
+        }
+      }
+      "float" => {
+        let prev = self.desk.state
+        let f = floating(k, self.desk.board)
+        if self.desk.detach(k, f.x, f.y) {
+          self.desk.remember(prev)
+        }
+      }
+      "fold" => {
+        let prev = self.desk.state
+        if self.desk.state.windows.fold(k) {
+          self.desk.remember(prev)
+        }
+      }
+      "left"|"right"|"top"|"bottom"|"tabs" => {
+        let side = match action {
+          "left" => Side.Left
+          "right" => Side.Right
+          "top" => Side.Top
+          "bottom" => Side.Bottom
+          _ => Side.Tabs
+        }
+        let to = if side==Side.Tabs && k!="sample" {
+          "sample"
+        } else {
+          ""
+        }
+        if !self.desk.join(k, to, side) {
+          self.panels.status = "Недостаточно места"
+        }
+      }
+      _ => {
+      }
+    }
+  }
+}
+
+pub fn update(m: mut Model, msg: Msg) -> Unit {
+  if let Msg.Host(action) = msg {
+    if action=="" {
+      return
+    }
+    m.action(action)
+  } else {
+    m.panels.update(msg)
+  }
+  m.changes += 1
+}
+
+fn px(value: f32) -> Int {
+  return f64.from(value).round().try_to_int().unwrap_or(0)
+}
+
+pub fn resize(m: mut Model, w: f32, h: f32, custom: Bool) -> Unit {
+  if m.desk.busy() {
+    m.desk.cancel()
+  }
+  m.tip = ""
+  m.hover = ""
+  m.width = px(w)
+  m.height = px(h)
+  m.custom = custom
+  m.desk.board = area(m.width, m.height)
+}
+
+fn shortcut(m: mut Model, e: InputEvent) -> Bool {
+  if e.key==256 {
+    if m.menu!="" {
+      m.menu = ""
+      return true
+    }
+    if m.desk.cancel() {
+      return true
+    }
+    if !e.editing && m.visible("source") {
+      m.toggle("source")
+      return true
+    }
+    return false
+  }
+  if e.editing || m.menu!="" || m.desk.busy() {
+    return false
+  }
+  if e.ctrl || e.super_key {
+    match e.key {
+      90 => return m.desk.undo()
+      49 => m.choose(0)
+      50 => m.choose(1)
+      51 => m.choose(2)
+      48 => m.preset(false)
+      _ => return false
+    }
+    return true
+  }
+  if e.alt {
+    if !m.docking {
+      return false
+    }
+    match e.key {
+      262 => m.action("right")
+      263 => m.action("left")
+      264 => m.action("bottom")
+      265 => m.action("top")
+      257 => m.action("tabs")
+      _ => return false
+    }
+    return true
+  }
+  if e.key>=262 && e.key<=265 && m.focus!="" {
+    let x = if e.key==262 {
+      1
+    } else if e.key==263 {
+      -1
+    } else {
+      0
+    }
+    let y = if e.key==264 {
+      1
+    } else if e.key==265 {
+      -1
+    } else {
+      0
+    }
+    let step = if e.shift {
+      1
+    } else {
+      12
+    }
+    let before = m.desk.state
+    let layout = m.desk.layout()
+    for s in layout.splitters {
+      if m.focus=="split-{s.path}" {
+        let delta = if s.axis==Axis.X {
+          x
+        } else {
+          y
+        }
+        if delta!=0 && m.desk.state.ws.resize(s, s.size + step * delta) {
+          m.desk.remember(before)
+        }
+        return true
+      }
+    }
+    for p in layout.panes {
+      if p.key!=m.selected || m.focus!="header" || p.zoomed {
+        continue
+      }
+      if p.floating {
+        let i = m.desk.state.windows.index(p.key)
+        let b = m.desk.board
+        m.desk.state.windows.items[i].frame.x = (p.rect.x + x * step).clamp(b.x, b.x + b.w - p.rect.w)
+        m.desk.state.windows.items[i].frame.y = (p.rect.y + y * step).clamp(b.y, b.y + b.h - p.rect.h)
+        m.desk.remember(before)
+      } else {
+        let n = p.tabs.len()
+        for i in 0..n {
+          if p.tabs[i]==p.key {
+            let next = p.tabs[(i + x + y + n)%n]
+            m.desk.state.ws.select(next)
+            m.selected = next
+            break
+          }
+        }
+      }
+      return true
+    }
+  }
+  if e.key==295 {
+    let keys = ["sample", "parts", "look", "source"]
+    for i in 0..keys.len() {
+      if keys[i]==m.selected {
+        let k = keys[(i + 1)%keys.len()]
+        m.reveal(k)
+        m.focus = "header"
+        return true
+      }
+    }
+  }
+  return false
+}
+
+fn tooltip(m: Model, x: Int, y: Int) -> String {
+  if y<46 {
+    let dx = m.width - x
+    if m.custom {
+      if dx<=40 {
+        return "Закрыть"
+      }
+      if dx<=75 {
+        return if m.maximized {
+          "Восстановить"
+        } else {
+          "Развернуть"
+        }
+      }
+      if dx<=110 {
+        return "Свернуть"
+      }
+      if dx<=154 {
+        return "Сменить тему"
+      }
+    } else if dx<=46 {
+      return "Сменить тему"
+    }
+  }
+  if y>=55 && y<=90 {
+    let pad = if m.width<420 {
+      6
+    } else {
+      16
+    }
+    let right = m.width - pad - if m.width>=488 {
+      74
+    } else {
+      34
+    }
+    if x>right {
+      return "Код"
+    }
+    if x>right - 37 {
+      return "Свойства"
+    }
+    if x>right - 74 {
+      return "Компоненты"
+    }
+    if m.width<575 && x<pad + 109 {
+      if x<pad + 36 {
+        return "Плеер"
+      }
+      if x<pad + 73 {
+        return "Настройки"
+      }
+      return "Меню игры"
+    }
+  }
+  if y>m.height - 38 {
+    let w = if m.width>=575 {
+      106
+    } else {
+      42
+    }
+    let free = if m.width>=575 {
+      134
+    } else {
+      42
+    }
+    let dx = m.width - 6 - x
+    if dx<w {
+      return "Сбросить раскладку · Ctrl+0"
+    }
+    if m.docking && dx<w + free {
+      return "Плавающие окна"
+    }
+    if dx>=w + free && dx<w + free + 36 {
+      return "Отменить · Ctrl+Z"
+    }
+  }
+  if m.desk.board.contains(x, y) {
+    match m.desk.region(x, y) {
+      Button(_, Tool.Detach) => return "Отделить панель"
+      Button(_, Tool.Attach) => return "Пристыковать"
+      Button(_, Tool.Restore) => return "Восстановить"
+      Button(k, Tool.Fold) => return if m.desk.window(k).folded {
+        "Раскрыть"
+      } else {
+        "Свернуть"
+      }
+      Divider(_) => return "Двойной щелчок · поровну"
+      Title(k) => return m.name(k) + " · ПКМ для меню"
+      _ => {
+      }
+    }
+  }
+  return ""
+}
+
+pub fn input(m: mut Model, e: InputEvent) -> Response {
+  let x = px(e.x)
+  let y = px(e.y)
+  var changed = m.maximized!=e.maximized
+  if e.kind==InputKind.Press && e.ctrl && e.key==81 {
+    return Response.window(WindowAction.Close)
+  }
+  if e.kind==InputKind.Press && e.key==258 {
+    m.focus = ""
+  }
+  if e.kind==InputKind.Down || e.kind==InputKind.Blur {
+    m.focus = ""
+  }
+  if e.kind==InputKind.Down || e.kind==InputKind.Blur || e.kind==InputKind.Move || e.kind==InputKind.Press {
+    let hover = if e.kind==InputKind.Move && !m.desk.busy() && m.menu=="" {
+      tooltip(m, x, y)
+    } else {
+      ""
+    }
+    if hover!=m.hover {
+      changed = changed || m.tip!=""
+      m.since = -1.0
+      m.hover = hover
+      m.tip = ""
+      m.tx = x
+      m.ty = y
+    }
+  }
+  m.maximized = e.maximized
+  if e.kind==InputKind.Blur {
+    m.panels.hover_part(-1, 0, 0)
+    m.menu = ""
+    if m.desk.busy() {
+      m.desk.cancel()
+    }
+    return Response.new(false, true)
+  }
+  if e.kind==InputKind.Press && shortcut(mut m, e) {
+    return Response.new(true, true)
+  }
+  if m.menu!="" {
+    return Response.new(false, changed)
+  }
+  if e.kind==InputKind.Move {
+    let drag = m.desk.motion(x, y, e.shift)
+    var local = -1
+    var width = 0
+    var height = 0
+    if !drag && m.desk.board.contains(x, y) {
+      if let Region.Body(key) = m.desk.region(x, y) {
+        if key=="parts" {
+          for pane in m.desk.layout().panes {
+            if pane.key==key {
+              local = y - pane.rect.y - pane.header
+              width = pane.rect.w - 2
+              height = pane.rect.h - pane.header - 1
+            }
+          }
+        }
+      }
+    }
+    changed = m.panels.hover_part(local, width, height) || changed
+    var result = Response.new(drag, drag || changed)
+    result.cursor = m.desk.cursor(x, y)
+    return result
+  }
+  if e.kind==InputKind.Up && e.button==0 && m.desk.release(x, y, e.shift) {
+    return Response.new(true, true)
+  }
+  if e.kind==InputKind.Down {
+    if y<46 && e.button==0 && m.custom {
+      let dx = m.width - x
+      if dx<=40 {
+        return Response.window(WindowAction.Close)
+      }
+      if dx<=75 {
+        return Response.window(WindowAction.Maximize)
+      }
+      if dx<=110 {
+        return Response.window(WindowAction.Minimize)
+      }
+      if dx>165 {
+        return Response.window(WindowAction.Drag)
+      }
+    }
+    if m.desk.board.contains(x, y) {
+      let region = m.desk.region(x, y)
+      match region {
+        Title(k)|Body(k)|Edge(k, _, _)|Button(k, _) => m.selected = k
+        _ => {
+        }
+      }
+      if let Region.Title(k) = region {
+        m.focus = "header"
+      }
+      if let Region.Divider(s) = region {
+        m.focus = "split-{s.path}"
+      }
+      if e.button==1 && !m.desk.busy() {
+        if let Region.Title(k) = region {
+          m.menu = k
+          m.mx = x
+          m.my = y
+          return Response.new(true, true)
+        }
+      } else if e.button==0 {
+        let old = m.desk.state.windows.items
+        let caught = m.desk.down(x, y, e.time)
+        return Response.new(caught, caught || changed || old!=m.desk.state.windows.items)
+      }
+    }
+  }
+  return Response.new(false, changed)
+}

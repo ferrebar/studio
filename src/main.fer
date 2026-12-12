@@ -1,0 +1,96 @@
+use ui_vk.{Material, MaterialSpec}
+use std.env.Env
+use std.bytes.Bytes
+use std.image.png
+use std.fs.Path
+use desktop.{Failure, WindowSpec, run_interactive}
+use ui_kit.icons
+use pkg.model.{Model, update, input, resize}
+use pkg.player.{Player, pump}
+use pkg.chrome.render
+
+#[embed("../assets/0.png")]
+const SUNSET: Bytes
+#[embed("../assets/1.png")]
+const NIGHTS: Bytes
+#[embed("../assets/2.png")]
+const LIGHT: Bytes
+
+#[embed("../assets/grid.spv")]
+const GRID: Bytes
+
+fn location(env: Env, docking: Bool) -> Path {
+  let home = env.system.home_dir().unwrap_or(Path.from("."))
+  let root = env.vars.get_path("XDG_STATE_HOME").unwrap_or(home / ".local" / "state")
+  let name = if docking {
+    "studio.json"
+  } else {
+    "floating.json"
+  }
+  return root / "ferrebar" / name
+}
+
+fn persist(env: Env, path: Path, data: String) -> Result[Unit, String] {
+  let dir = path.parent().unwrap_or(Path.from("."))
+  env.fs.mkdir_all(dir).map_err(|e| "{e}")?
+  let stamp = env.clock.now_utc().as_unix_nanoseconds()
+  let temp = dir / ".studio-{stamp}.tmp"
+  env.fs.write_text(temp, data).map_err(|e| "{e}")?
+  return env.fs.rename(temp, path).map_err(|e| "{e}")
+}
+
+fn main(env: Env) -> Result[Unit, Failure] {
+  let args = env.args.values()
+  if args.contains("--help") || args.contains("-h") {
+    env.console.print(
+      "Ferrebar Studio   [--floating] [--system-frame] [--mute] [--reduce-motion] [--no-save] [--reset-layout]"
+    )
+    env.console.print("--floating       Свободные окна без стыковки и вкладок")
+    env.console.print("--system-frame   Системные декорации окна")
+    env.console.print("--mute           Плеер без звукового устройства")
+    env.console.print("--reduce-motion  Отключить анимации")
+    env.console.print("--no-save        Не читать и не сохранять раскладку")
+    env.console.print("--reset-layout   Начать со стандартной раскладки")
+    return Ok(Unit)
+  }
+  let docking = !args.contains("--floating") && !args.contains("--no-docking")
+  let save = !args.contains("--no-save")
+  let path = location(env, docking)
+  var spec = WindowSpec.new("Ferrebar Studio", 932, 636)
+  spec.custom_frame = !args.contains("--system-frame")
+  spec.pump_ms = 50
+  spec.escape_closes = false
+  spec.reduced_motion = args.contains("--reduce-motion")
+  spec.capacity = 16384
+  spec.images = [
+    png.decode(SUNSET).expect_ok("sunset"),
+    png.decode(NIGHTS).expect_ok("nights"),
+    png.decode(LIGHT).expect_ok("light"),
+    icons.atlas(),
+  ]
+  var model = Model.new(spec.width, spec.height, docking)
+  if let Ok(grid) = Material.load(env.fs, env.process, "grid.spv", GRID, MaterialSpec.new(false)) {
+    spec.materials = [grid]
+    model.shader = true
+  }
+  if save && !args.contains("--reset-layout") && env.fs.is_file(path) {
+    if let Ok(data) = env.fs.read_text(path) {
+      if !model.restore(data) {
+        env.console.print("Layout rejected, using defaults")
+      }
+    }
+  }
+  let player = Player.new(env, !args.contains("--mute"))
+  let result = run_interactive(env, spec, model, render, update, player, Some(pump), input, resize)?
+  let m = result.model
+  if save {
+    if let Err(e) = persist(env, path, m.save()) {
+      env.console.print("Cannot save {path}: {e}")
+    }
+  }
+  let stats = result.stats
+  env.console.print(
+    "frames={stats.frames} draws={stats.last_draws} changes={m.changes} track={m.panels.track} position={m.panels.position} kit={m.panels.kit} custom={m.custom} grid={m.shader}"
+  )
+  return Ok(Unit)
+}

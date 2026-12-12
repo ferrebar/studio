@@ -1,0 +1,528 @@
+use draw.{Color, Rect}
+use ui.scene.Scene
+use ui.style.{Style, Align, Length, Resolved}
+use ui.view.View
+use ui_kit.frames.{Chrome, Tab}
+use ui_kit.{Kit, Item, alpha, rgb}
+use ui_kit.icons.{icon, Icon}
+use ui_workspace.{Axis, Side}
+use ui_dock.{Pane, Layout}
+use studio_panels.Msg
+use pkg.model.Model
+
+fn at(x: Int, y: Int, w: Int, h: Int) -> Style {
+  return Style.new().absolute(x, y).width(w.max(0)).height(h.max(0))
+}
+
+fn block(cx: mut View[Msg], key: String, s: Style) -> Unit {
+  cx.stack(key, s)
+  cx.end()
+}
+
+fn mark(
+  cx: mut View[Msg],
+  key: String,
+  x: Int,
+  y: Int,
+  w: Int,
+  h: Int,
+  symbol: Icon,
+  size: Int,
+  color: Color
+) -> Unit {
+  cx.stack(key, at(x, y, w, h).center())
+  icon(mut cx, "mark", symbol, size, color)
+  cx.end()
+}
+
+fn action(
+  cx: mut View[Msg],
+  t: Kit,
+  key: String,
+  label: String,
+  symbol: Icon,
+  style: Style,
+  selected: Bool,
+  text: Bool
+) -> Unit {
+  let ink = if selected {
+    t.accent
+  } else {
+    t.dim
+  }
+  var s = style.align(Align.Center).justify(Align.Center).gap(7).radius(7)
+  if selected {
+    s = s.surface(alpha(t.accent, 0.12f32))
+  }
+  s = s.hover(Style.new().surface(alpha(t.accent, 0.17f32))).pressed(Style.new().surface(alpha(t.accent, 0.25f32)))
+  cx.row(key, t.animate(s))
+  cx.on_click(Msg.Host(key))
+  cx.name(label)
+  icon(mut cx, "icon", symbol, 16, ink)
+  if text {
+    cx.label(label, t.text().w(Length.Fit).height(30).ink(ink))
+  }
+  cx.end()
+}
+
+fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
+  let w = m.width
+  let right = if m.custom {
+    138
+  } else {
+    30
+  }
+  cx.stack("titlebar", at(0, 0, w, 46).surface(t.face))
+  cx.stack("logo", at(16, 11, 24, 24).radius(7).center().surface(t.accent))
+  icon(mut cx, "layers", Icon.Layers, 18, rgb(0xffffff))
+  cx.end()
+  if w - right>142 {
+    cx.label("Ferrebar Studio", at(50, 0, w - right - 71, 46).ink(t.ink).size(14))
+  }
+  action(
+    mut cx,
+    t,
+    "theme",
+    "Сменить тему",
+    if t.dark {
+      Icon.Sun
+    } else {
+      Icon.Moon
+    },
+    at(w - right - 16, 7, 32, 32),
+    false,
+    false
+  )
+  if m.custom {
+    block(mut cx, "separator", at(w - 117, 15, 1, 16).surface(t.rule))
+    mark(mut cx, "min", w - 110, 0, 35, 46, Icon.Minimize, 15, t.dim)
+    mark(
+      mut cx,
+      "max",
+      w - 75,
+      0,
+      35,
+      46,
+      if m.maximized {
+        Icon.Restore
+      } else {
+        Icon.Maximize
+      },
+      15,
+      t.dim
+    )
+    mark(mut cx, "close", w - 40, 0, 35, 46, Icon.Close, 16, t.dim)
+  }
+  block(mut cx, "base", at(0, 45, w, 1).surface(t.rule))
+  cx.end()
+
+  let text = w>=575
+  let code = w>=488
+  let pad = if w<420 {
+    6
+  } else {
+    16
+  }
+  let small = ((w - 2 * pad - 18) / 6).clamp(23, 34)
+  let first = if text {
+    90
+  } else {
+    small
+  }
+  let second = if text {
+    117
+  } else {
+    small
+  }
+  let third = if text {
+    124
+  } else {
+    small
+  }
+  let last = if code {
+    74
+  } else {
+    small
+  }
+  let x = w - pad - last
+  cx.stack("tools", at(0, 46, w, 54).surface(t.panel))
+  action(mut cx, t, "player", "Плеер", Icon.Music, at(pad, 10, first, 33), m.panels.kit==0, text)
+  action(
+    mut cx,
+    t,
+    "settings",
+    "Настройки",
+    Icon.Settings,
+    at(pad + first + 3, 10, second, 33),
+    m.panels.kit==1,
+    text
+  )
+  action(
+    mut cx,
+    t,
+    "game",
+    "Меню игры",
+    Icon.Game,
+    at(pad + first + second + 6, 10, third, 33),
+    m.panels.kit==2,
+    text
+  )
+  action(
+    mut cx,
+    t,
+    "parts",
+    "Компоненты",
+    Icon.Parts,
+    at(x - 2 * small - 6, 11, small, 31),
+    m.visible("parts"),
+    false
+  )
+  action(
+    mut cx,
+    t,
+    "look",
+    "Свойства",
+    Icon.Properties,
+    at(x - small - 3, 11, small, 31),
+    m.visible("look"),
+    false
+  )
+  action(
+    mut cx,
+    t,
+    "source",
+    "Код",
+    Icon.Code,
+    at(x, 10, last, 33).border(t.rule, 1),
+    m.visible("source"),
+    code
+  )
+  block(mut cx, "base", at(0, 53, w, 1).surface(t.rule))
+  cx.end()
+}
+
+fn dots(scene: mut Scene, r: Rect, s: Resolved) -> Unit {
+  var y = r.y + 7.0f32
+  let step = (r.w / 105.0f32).max(15.0f32).max(r.h / 75.0f32)
+  while y<r.y + r.h {
+    var x = r.x + 7.0f32
+    while x<r.x + r.w {
+      scene.fill(Rect.new(x, y, 1.5f32, 1.5f32), s.ink)
+      x += step
+    }
+    y += step
+  }
+}
+
+fn tab_icon(k: String) -> Icon {
+  return match k {
+    "parts" => Icon.Parts
+    "look" => Icon.Properties
+    "source" => Icon.Code
+    _ => Icon.Music
+  }
+}
+fn pane(m: Model, cx: mut View[Msg], t: Kit, p: Pane) -> Unit {
+  let r = p.rect
+  if r.w<3 || r.h<3 {
+    return
+  }
+  let width = r.w - 2
+  let height = (r.h - p.header - 1).max(0)
+  var frame = Chrome.new(m.name(p.key), r.x, r.y, r.w, r.h)
+  frame.header = p.header
+  frame.floating = p.floating
+  frame.folded = p.folded
+  frame.tab_width = p.tab_width()
+  if p.key=="sample" {
+    frame.background = Some(t.board)
+  }
+  for k in p.tabs {
+    let minimum = if k=="parts" {
+      121
+    } else if k=="look" {
+      92
+    } else {
+      80
+    }
+    frame.tabs.push(Tab.new(m.name(k), tab_icon(k), minimum, k==p.key))
+  }
+  for tool in p.tools {
+    let symbol = match tool {
+      Detach => Icon.Float
+      Attach => Icon.Dock
+      Restore => Icon.Restore
+      Fold => if p.folded {
+        Icon.ChevronDown
+      } else {
+        Icon.ChevronUp
+      }
+    }
+    frame.tools.push(symbol)
+  }
+  frame.open(mut cx, p.key, t, Msg.Host(""))
+  if frame.has_body() {
+    if p.key=="sample" && m.panels.grid {
+      let grid = at(1, p.header, width, height).ink(t.point).accent(t.point)
+      if m.shader {
+        cx.material("grid", 2, [width.to_f64().to_f32(), height.to_f64().to_f32(), 15.0f32, 0.8f32], grid)
+      } else {
+        cx.canvas("grid", dots, grid)
+      }
+    }
+    cx.column("body", frame.content())
+    m.panels.render(mut cx, p.key, width, height)
+    cx.end()
+  }
+  cx.end()
+}
+
+fn hint(s: Side) -> String {
+  return match s {
+    Tabs => "Во вкладку"
+    Top => "Сверху"
+    Bottom => "Снизу"
+    Left => "Слева"
+    Right => "Справа"
+  }
+}
+
+fn caption(m: Model) -> String {
+  if let Some(g) = m.desk.guide {
+    if g.valid.contains(g.side) {
+      return hint(g.side)
+    }
+  }
+  return "Отдельное окно"
+}
+
+fn overlay(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
+  if m.desk.active=="" {
+    return
+  }
+  if let Some(g) = m.desk.guide {
+    let f = g.preview
+    if g.valid.contains(g.side) {
+      block(
+        mut cx,
+        "preview",
+        at(f.x, f.y, f.w, f.h).surface(alpha(t.accent, 0.17f32)).border(t.accent, 2).radius(9)
+      )
+    }
+    let x = g.rect.x + g.rect.w / 2 - 16
+    let y = g.rect.y + g.rect.h / 2 - 16
+    for s in g.valid {
+      let dx = if s==Side.Left {
+        -37
+      } else if s==Side.Right {
+        37
+      } else {
+        0
+      }
+      let dy = if s==Side.Top {
+        -37
+      } else if s==Side.Bottom {
+        37
+      } else {
+        0
+      }
+      let active = g.side==s
+      let ink = if active {
+        rgb(0xffffff)
+      } else {
+        t.ink
+      }
+      let tile = if active {
+        t.accent
+      } else {
+        t.face
+      }
+      cx.stack(
+        hint(s),
+        at(x + dx, y + dy, 33, 33).radius(6).border(t.rule, 1).surface(tile).shadow(alpha(rgb(0x142156), 0.18f32), 5, 2)
+      )
+      block(mut cx, "frame", at(10, 10, 13, 13).border(ink, 1).radius(2))
+      let fill = if s==Side.Tabs {
+        at(11, 13, 11, 1)
+      } else if dx!=0 {
+        at(if dx<0 {
+          11
+        } else {
+          17
+        }, 11, 5, 11)
+      } else {
+        at(11, if dy<0 {
+          11
+        } else {
+          17
+        }, 11, 5)
+      }
+      block(mut cx, "side", fill.surface(ink))
+      cx.end()
+    }
+  }
+  let w = 205.min(m.width)
+  let x = (m.desk.x + 14).clamp(0, m.width - w)
+  let y = (m.desk.y - 48).clamp(0, (m.height - 34).max(0))
+  let title = m.name(m.desk.active)
+  let text = caption(m)
+  cx.label(
+    "{title} · {text}",
+    at(x, y, w, 33).size(12).padding(11, 0).ink(t.ink).surface(t.panel).radius(7).border(t.accent, 1).shadow(alpha(t.ink, 0.13f32), 9, 4)
+  )
+}
+
+fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
+  let w = m.width
+  let wide = w>=575
+  let end = if wide {
+    106
+  } else {
+    42
+  }
+  let free = if wide {
+    134
+  } else {
+    42
+  }
+  let x = w - 6 - end - free - 36
+  cx.stack("status", at(0, m.height - 38, w, 38).surface(t.face))
+  block(mut cx, "line", at(0, 0, w, 1).surface(t.rule))
+  let count = layout.panes.len()
+  var status = if layout.compact {
+    "Вкладки · {count}"
+  } else {
+    "Области · {count}"
+  }
+  if !m.panels.status.is_empty() {
+    status = m.panels.status
+  }
+  if m.desk.active!="" {
+    let title = m.name(m.desk.active)
+    let text = caption(m)
+    status = "{title} · {text} / Esc — отмена"
+  }
+  mark(mut cx, "areas", 13, 0, 22, 38, Icon.Move, 16, t.dim)
+  cx.label(status, at(40, 0, x - 41, 38).ink(t.dim).size(12))
+  action(
+    mut cx,
+    t,
+    "undo",
+    "Отменить",
+    Icon.Undo,
+    at(x, 3, 34, 32).disabled(!m.desk.can_undo()).opacity(if m.desk.can_undo() {
+      1.0f32
+    } else {
+      0.38f32
+    }),
+    false,
+    false
+  )
+  if m.docking {
+    action(
+      mut cx,
+      t,
+      "free",
+      "Разъединить",
+      Icon.Separate,
+      at(x + 36, 3, free, 32),
+      false,
+      wide
+    )
+  }
+  action(
+    mut cx,
+    t,
+    "default",
+    if m.docking {
+      "Собрать"
+    } else {
+      "Сбросить"
+    },
+    Icon.Arrange,
+    at(w - 6 - end, 3, end, 32),
+    false,
+    wide
+  )
+  cx.end()
+}
+
+fn item(k: String, label: String) -> Item[Msg] {
+  return Item.new(k, label, Msg.Host(k))
+}
+
+pub fn render(m: Model, cx: mut View[Msg]) -> Unit {
+  let t = Kit.new(m.panels.dark, rgb(if m.panels.dark {
+    0x76adff
+  } else {
+    0x3477dd
+  }))
+  cx.stack("studio", Style.new().fill().surface(t.board).clip())
+  top(m, mut cx, t)
+  let layout = m.desk.layout()
+  for s in layout.splitters {
+    let r = s.rect
+    let grip = if s.axis==Axis.X {
+      at(r.x + 2, r.y + r.h / 2 - 17, 3, 34)
+    } else {
+      at(r.x + r.w / 2 - 17, r.y + 2, 34, 3)
+    }
+    if !s.locked {
+      block(mut cx, "split-{s.path}", grip.surface(alpha(t.dim, 0.43f32)).radius(2))
+    }
+  }
+  for p in layout.panes {
+    pane(m, mut cx, t, p)
+  }
+  bottom(m, mut cx, t, layout)
+  overlay(m, mut cx, t)
+  if m.tip!="" && m.menu=="" && !m.desk.busy() {
+    let x = m.tx.clamp(0, (m.width - 228).max(0))
+    let y = if m.ty + 60<m.height {
+      m.ty + 18
+    } else {
+      m.ty - 42
+    }
+    t.tooltip(mut cx, "tooltip", m.tip, x, y)
+  }
+  if m.menu!="" {
+    let k = m.menu
+    let docked = m.desk.state.ws.contains(k)
+    let zoomed = m.desk.state.zoom==k || (!docked && m.desk.window(k).zoomed)
+    var actions = [
+      item(
+        "zoom",
+        if zoomed {
+          "Восстановить"
+        } else {
+          "Развернуть"
+        }
+      ),
+    ]
+    if docked {
+      actions.push(item("float", "Отделить"))
+    } else {
+      actions.push(
+        item(
+          "fold",
+          if m.desk.window(k).folded {
+            "Раскрыть"
+          } else {
+            "Свернуть"
+          }
+        )
+      )
+    }
+    if m.docking {
+      if k!="sample" {
+        actions.push(item("tabs", "К примеру во вкладку"))
+      }
+      actions.push(item("left", "Слева"))
+      actions.push(item("right", "Справа"))
+      actions.push(item("top", "Сверху"))
+      actions.push(item("bottom", "Снизу"))
+    }
+    t.context_menu(mut cx, "menu", actions, m.mx, m.my, m.width, m.height, Msg.Host("dismiss"))
+  }
+  cx.end()
+}

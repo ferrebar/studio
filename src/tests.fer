@@ -1,0 +1,224 @@
+use desktop.{InputEvent, InputKind, WindowAction}
+use ui.scene.Kind
+use ui.view.Surface
+use ui_text.typeface.Typeface
+use studio_panels.Msg
+use draw.Rect
+use pkg.chrome.render
+use pkg.model.{Model, update, input, resize}
+
+fn event(kind: InputKind, x: Int, y: Int) -> InputEvent {
+  return InputEvent {
+    kind: kind,
+    x: x.to_f64().to_f32(),
+    y: y.to_f64().to_f32(),
+    dx: 0.0f32,
+    dy: 0.0f32,
+    button: 0,
+    key: 0,
+    ctrl: false,
+    shift: false,
+    alt: false,
+    super_key: false,
+    custom_frame: true,
+    maximized: false,
+    editing: false,
+    time: 100.0
+  }
+}
+fn press(n: Int) -> InputEvent {
+  var e = event(InputKind.Press, 0, 0)
+  e.key = n
+  return e
+}
+fn studio() -> Model {
+  return Model.new(932, 636, true)
+}
+
+#[test("initial three columns reflow into tabs without losing the wide layout")]
+fn compact() -> Unit {
+  var m = studio()
+  let before = m.save()
+  let first = m.desk.layout()
+  expect.equal(first.panes.len(), 3)
+  expect.equal(first.panes[2].tabs, ["look", "source"])
+  expect.equal(first.panes[2].key, "look")
+  resize(mut m, 360.0f32, 580.0f32, false)
+  expect.equal(m.desk.layout().compact, true)
+  expect.equal(m.visible("sample"), true)
+  expect.equal(m.desk.layout().panes.len(), 1)
+  resize(mut m, 932.0f32, 636.0f32, true)
+  expect.equal(m.save(), before)
+}
+
+#[test("system header controls only own pointer events on supported backends")]
+fn os_header() -> Unit {
+  var m = studio()
+  expect.equal(input(mut m, event(InputKind.Down, 250, 24)).consume, false)
+  resize(mut m, 932.0f32, 636.0f32, true)
+  expect.equal(input(mut m, event(InputKind.Down, 250, 24)).action, WindowAction.Drag)
+  expect.equal(input(mut m, event(InputKind.Down, 795, 24)).consume, false)
+  expect.equal(input(mut m, event(InputKind.Down, 840, 24)).action, WindowAction.Minimize)
+  expect.equal(input(mut m, event(InputKind.Down, 875, 24)).action, WindowAction.Maximize)
+  expect.equal(input(mut m, event(InputKind.Down, 910, 24)).action, WindowAction.Close)
+}
+
+#[test("live tab preview, commit, restore, reset and undo")]
+fn drag() -> Unit {
+  var m = studio()
+  let before = m.save()
+  expect.equal(input(mut m, event(InputKind.Down, 715, 128)).consume, true)
+  input(mut m, event(InputKind.Move, 440, 350))
+  expect.equal(m.desk.guide.is_some(), true)
+  expect.equal(m.save(), before)
+  input(mut m, event(InputKind.Up, 440, 350))
+  expect.equal(m.desk.layout().panes[1].tabs, ["sample", "look"])
+  let saved = m.save()
+  var restored = studio()
+  expect.equal(restored.restore(saved), true)
+  expect.equal(restored.save(), saved)
+  expect.equal(restored.restore("broken"), false)
+  expect.equal(restored.save(), saved)
+  m.action("undo")
+  expect.equal(m.save(), before)
+  restored.action("default")
+  expect.equal(restored.save(), before)
+}
+
+#[test("blur, escape and resize cancel a current drag without changing the document")]
+fn cancel() -> Unit {
+  for mode in 0..3 {
+    var m = studio()
+    let before = m.save()
+    input(mut m, event(InputKind.Down, 70, 130))
+    input(mut m, event(InputKind.Move, 436, 360))
+    if mode==0 {
+      input(mut m, event(InputKind.Blur, 0, 0))
+    }
+    if mode==1 {
+      input(mut m, press(256))
+    }
+    if mode==2 {
+      resize(mut m, 460.0f32, 518.0f32, true)
+    }
+    expect.equal(m.desk.busy(), false)
+    expect.equal(m.save(), before)
+    expect.equal(m.desk.can_undo(), false)
+  }
+}
+
+#[test("free mode has no docking offers, docking shortcuts or accidental imports")]
+fn independent() -> Unit {
+  var m = Model.new(932, 636, false)
+  expect.equal(m.restore(studio().save()), false)
+  input(mut m, event(InputKind.Down, 60, 150))
+  input(mut m, event(InputKind.Move, 442, 350))
+  expect.equal(m.desk.active, "parts")
+  expect.equal(m.desk.guide.is_none(), true)
+  input(mut m, event(InputKind.Up, 442, 350))
+  var key = press(263)
+  key.alt = true
+  expect.equal(input(mut m, key).consume, false)
+  expect.equal(m.desk.state.ws.keys().is_empty(), true)
+  let left = m.desk.window("parts").frame.x
+  input(mut m, press(263))
+  expect.equal(m.desk.window("parts").frame.x, left - 12)
+}
+
+#[test("keyboard divider nudge, tab arrows and undo respect text editing")]
+fn keys() -> Unit {
+  var m = studio()
+  let seam = m.desk.layout().splitters[0]
+  let x = seam.rect.x + 3
+  input(mut m, event(InputKind.Down, x, 350))
+  input(mut m, event(InputKind.Up, x, 350))
+  input(mut m, press(262))
+  expect.equal(m.desk.layout().splitters[0].size, seam.size + 12)
+  var undo = press(90)
+  undo.ctrl = true
+  undo.editing = true
+  expect.equal(input(mut m, undo).consume, false)
+  undo.editing = false
+  expect.equal(input(mut m, undo).consume, true)
+  expect.equal(m.desk.layout().splitters[0].size, seam.size)
+  input(mut m, event(InputKind.Down, 720, 130))
+  input(mut m, event(InputKind.Up, 720, 130))
+  input(mut m, press(262))
+  expect.equal(m.visible("source"), true)
+}
+
+#[test("toggle and restore two inspector tabs and theme without resetting the sample")]
+fn groups() -> Unit {
+  var m = studio()
+  update(mut m, Msg.Rename("Кассета"))
+  m.action("look")
+  expect.equal(m.visible("source"), true)
+  m.action("look")
+  expect.equal(m.desk.layout().panes[2].tabs, ["look", "source"])
+  m.action("theme")
+  m.action("game")
+  m.action("free")
+  expect.equal(m.desk.state.ws.keys().is_empty(), true)
+  var fresh = studio()
+  expect.equal(fresh.restore(m.save()), true)
+  expect.equal(fresh.panels.kit, 2)
+  expect.equal(fresh.panels.dark, true)
+  m.action("player")
+  expect.equal(m.panels.title(), "Кассета")
+}
+
+#[test("context actions, delayed hints and text focus")]
+fn hints() -> Unit {
+  var m = studio()
+  input(mut m, event(InputKind.Move, 714, 128))
+  expect.equal(m.tick(0.0), false)
+  expect.equal(m.tick(0.7), true)
+  expect.equal(m.tip.contains("Свойства"), true)
+  var right = event(InputKind.Down, 714, 128)
+  right.button = 1
+  input(mut m, right)
+  expect.equal(m.menu, "look")
+  expect.equal(m.tip, "")
+  update(mut m, Msg.Host("float"))
+  expect.equal(m.menu, "")
+  expect.equal(m.desk.state.ws.contains("look"), false)
+  m.action("fold")
+  expect.equal(m.desk.window("look").folded, true)
+}
+
+#[test("native scene for each example remains balanced, reachable and within GPU budget")]
+fn scenes() -> Unit {
+  let font = Typeface.system()
+  expect.equal(font.is_ready(), true)
+  var m = studio()
+  var ui: Surface[Msg] = Surface.new()
+  for width in [932, 360, 700, 1280] {
+    resize(mut m, width.to_f64().to_f32(), 636.0f32, true)
+    for k in ["player", "settings", "game", "free", "default", "source"] {
+      m.action(k)
+      m.shader = width!=700
+      var cx = ui.view()
+      render(m, mut cx)
+      ui.build(cx)
+      ui.layout(Rect.new(0.0f32, 0.0f32, width.to_f64().to_f32(), 636.0f32), 1.0f32, 1000.0, font)
+      expect.equal(ui.diagnostics().is_empty(), true)
+      let scene = ui.snapshot(width, 636, font)
+      expect.equal(scene.balanced(), true)
+      expect.equal(scene.items.len()>50 && scene.items.len()<16384, true)
+      if width==932 && k=="player" {
+        expect.equal(ui.hit(40.0f32, 70.0f32), "/studio/tools/player")
+        var grid = false
+        var art = false
+        for p in scene.items {
+          if p.kind==Kind.Material && p.material==2 {
+            grid = true
+          }
+          if p.kind==Kind.Image && p.texture==1 {
+            art = true
+          }
+        }
+        expect.equal(grid && art, true)
+      }
+    }
+  }
+}
