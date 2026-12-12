@@ -5,7 +5,7 @@ root = "."
 source = "."
 name = "studio"
 version = "0.1.0"
-fingerprint = "fnv1a64:4059661c2111b66c"
+fingerprint = "fnv1a64:dbb457c69add6bbb"
 
 [packages.dependencies]
 audio = "../audio"
@@ -42,7 +42,7 @@ fingerprint = "fnv1a64:aeda09c516ee2969"
 source = "../desktop"
 name = "desktop"
 version = "0.1.0"
-fingerprint = "fnv1a64:48104b6917b2dfda"
+fingerprint = "fnv1a64:c3590e3019832b95"
 
 [packages.dependencies]
 draw = "../draw"
@@ -105,7 +105,7 @@ ui = "../ui"
 source = "../ui_kit"
 name = "ui_kit"
 version = "0.1.0"
-fingerprint = "fnv1a64:2e1ce86aa8f8a3e7"
+fingerprint = "fnv1a64:2368c98e0cffe400"
 
 [packages.dependencies]
 draw = "../draw"

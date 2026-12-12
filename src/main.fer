@@ -58,6 +58,7 @@ fn main(env: Env) -> Result[Unit, Failure] {
   let path = location(env, docking)
   var spec = WindowSpec.new("Ferrebar Studio", 932, 636)
   spec.custom_frame = !args.contains("--system-frame")
+  spec.coalesce_motion = true
   spec.pump_ms = 50
   spec.escape_closes = false
   spec.reduced_motion = args.contains("--reduce-motion")

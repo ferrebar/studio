@@ -110,7 +110,14 @@ def run(work, variant):
                 x("windowsize", "--sync", w, 932, 636)
                 capture("wide")
             elif variant == "floating":
-                drag(71, 154, 440, 350)
+                # Flood one floating header with motion. A release in the same
+                # batch must use the final position, including after snapping.
+                move(71, 154)
+                x("mousedown", 1)
+                burst = []
+                for i in range(300):
+                    burst.extend(["mousemove", "--window", w, 110 + i, 154 + i % 60])
+                x(*burst, "mousemove", "--window", w, 440, 350, "mouseup", 1)
                 capture("floating")
                 click(905, 22)
                 capture("dark")
@@ -158,7 +165,7 @@ if __name__ == "__main__":
         run(work, "floating")
         prefs, layout, windows = state(work / "ferrebar" / "floating.json")
         assert layout is None and prefs["dark"]
-        assert windows[-1]["key"] == "parts" and windows[-1]["x"] > 200
+        assert windows[-1]["key"] == "parts" and windows[-1]["x"] == 393
         assert path.read_bytes() == saved
         run(work, "reset")
         assert state(path)[1][3][3] == ["tabs", "look", ["look", "source"]]

@@ -293,7 +293,7 @@ fn caption(m: Model) -> String {
       return hint(g.side)
     }
   }
-  return "Отдельное окно"
+  return ""
 }
 
 fn overlay(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
@@ -361,12 +361,16 @@ fn overlay(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
       cx.end()
     }
   }
+  let text = caption(m)
+  if text.is_empty() {
+    return
+  }
   let w = 205.min(m.width)
   let x = (m.desk.x + 14).clamp(0, m.width - w)
   let y = (m.desk.y - 48).clamp(0, (m.height - 34).max(0))
   let title = m.name(m.desk.active)
-  let text = caption(m)
-  cx.label(
+  cx.keyed_label(
+    "drop-label",
     "{title} · {text}",
     at(x, y, w, 33).size(12).padding(11, 0).ink(t.ink).surface(t.panel).radius(7).border(t.accent, 1).shadow(alpha(t.ink, 0.13f32), 9, 4)
   )
@@ -398,9 +402,13 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
     status = m.panels.status
   }
   if m.desk.active!="" {
-    let title = m.name(m.desk.active)
     let text = caption(m)
-    status = "{title} · {text} / Esc — отмена"
+    if !text.is_empty() {
+      let title = m.name(m.desk.active)
+      status = "{title} · {text} / Esc — отмена"
+    } else {
+      status = "Esc — отмена"
+    }
   }
   mark(mut cx, "areas", 13, 0, 22, 38, Icon.Move, 16, t.dim)
   cx.label(status, at(40, 0, x - 41, 38).ink(t.dim).size(12))
