@@ -56,10 +56,10 @@ fn panel(k: String, name: String, min: Int, b: Bounds, docking: Bool) -> Window 
 fn standard(desk: mut Desk, docking: Bool) -> Unit {
   let b = desk.board
   var clean = Desk.new(b)
-  clean.add(panel("parts", "Компоненты", 156, b, docking))
-  clean.add(panel("look", "Свойства", 170, b, docking))
-  clean.add(panel("sample", "Пример", 236, b, docking))
-  clean.add(panel("source", "Код", 165, b, docking))
+  clean.add(panel("parts", "Components", 156, b, docking))
+  clean.add(panel("look", "Properties", 170, b, docking))
+  clean.add(panel("sample", "Preview", 236, b, docking))
+  clean.add(panel("source", "Code", 165, b, docking))
   if docking {
     clean.state.ws.dock("parts", "", Side.Tabs)
     clean.state.ws.dock("sample", "", Side.Right)
@@ -266,7 +266,7 @@ impl Model {
           ""
         }
         if !self.desk.join(k, to, side) {
-          self.panels.status = "Недостаточно места"
+          self.panels.status = "Not enough space"
         }
       }
       _ => {
@@ -424,23 +424,23 @@ fn tooltip(m: Model, x: Int, y: Int) -> String {
     let dx = m.width - x
     if m.custom {
       if dx<=40 {
-        return "Закрыть"
+        return "Close"
       }
       if dx<=75 {
         return if m.maximized {
-          "Восстановить"
+          "Restore"
         } else {
-          "Развернуть"
+          "Maximize"
         }
       }
       if dx<=110 {
-        return "Свернуть"
+        return "Minimize"
       }
       if dx<=154 {
-        return "Сменить тему"
+        return "Switch theme"
       }
     } else if dx<=46 {
-      return "Сменить тему"
+      return "Switch theme"
     }
   }
   if y>=55 && y<=90 {
@@ -455,22 +455,22 @@ fn tooltip(m: Model, x: Int, y: Int) -> String {
       34
     }
     if x>right {
-      return "Код"
+      return "Code"
     }
     if x>right - 37 {
-      return "Свойства"
+      return "Properties"
     }
     if x>right - 74 {
-      return "Компоненты"
+      return "Components"
     }
     if m.width<575 && x<pad + 109 {
       if x<pad + 36 {
-        return "Плеер"
+        return "Player"
       }
       if x<pad + 73 {
-        return "Настройки"
+        return "Settings"
       }
-      return "Меню игры"
+      return "Game menu"
     }
   }
   if y>m.height - 38 {
@@ -486,27 +486,27 @@ fn tooltip(m: Model, x: Int, y: Int) -> String {
     }
     let dx = m.width - 6 - x
     if dx<w {
-      return "Сбросить раскладку · Ctrl+0"
+      return "Reset layout · Ctrl+0"
     }
     if m.docking && dx<w + free {
-      return "Плавающие окна"
+      return "Floating panels"
     }
     if dx>=w + free && dx<w + free + 36 {
-      return "Отменить · Ctrl+Z"
+      return "Undo · Ctrl+Z"
     }
   }
   if m.desk.board.contains(x, y) {
     match m.desk.region(x, y) {
-      Button(_, Tool.Detach) => return "Отделить панель"
-      Button(_, Tool.Attach) => return "Пристыковать"
-      Button(_, Tool.Restore) => return "Восстановить"
+      Button(_, Tool.Detach) => return "Detach panel"
+      Button(_, Tool.Attach) => return "Dock"
+      Button(_, Tool.Restore) => return "Restore"
       Button(k, Tool.Fold) => return if m.desk.window(k).folded {
-        "Раскрыть"
+        "Expand"
       } else {
-        "Свернуть"
+        "Minimize"
       }
-      Divider(_) => return "Двойной щелчок · поровну"
-      Title(k) => return m.name(k) + " · ПКМ для меню"
+      Divider(_) => return "Double-click to split evenly"
+      Title(k) => return m.name(k) + " · Right-click for menu"
       _ => {
       }
     }

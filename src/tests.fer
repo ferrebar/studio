@@ -150,7 +150,7 @@ fn keys() -> Unit {
 #[test("toggle and restore two inspector tabs and theme without resetting the sample")]
 fn groups() -> Unit {
   var m = studio()
-  update(mut m, Msg.Rename("Кассета"))
+  update(mut m, Msg.Rename("Cassette"))
   m.action("look")
   expect.equal(m.visible("source"), true)
   m.action("look")
@@ -164,7 +164,7 @@ fn groups() -> Unit {
   expect.equal(fresh.panels.kit, 2)
   expect.equal(fresh.panels.dark, true)
   m.action("player")
-  expect.equal(m.panels.title(), "Кассета")
+  expect.equal(m.panels.title(), "Cassette")
 }
 
 #[test("context actions, delayed hints and text focus")]
@@ -173,7 +173,7 @@ fn hints() -> Unit {
   input(mut m, event(InputKind.Move, 714, 128))
   expect.equal(m.tick(0.0), false)
   expect.equal(m.tick(0.7), true)
-  expect.equal(m.tip.contains("Свойства"), true)
+  expect.equal(m.tip.contains("Properties"), true)
   var right = event(InputKind.Down, 714, 128)
   right.button = 1
   input(mut m, right)

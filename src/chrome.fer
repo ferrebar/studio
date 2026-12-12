@@ -83,7 +83,7 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
     mut cx,
     t,
     "theme",
-    "Сменить тему",
+    "Switch theme",
     if t.dark {
       Icon.Sun
     } else {
@@ -146,12 +146,12 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
   }
   let x = w - pad - last
   cx.stack("tools", at(0, 46, w, 54).surface(t.panel))
-  action(mut cx, t, "player", "Плеер", Icon.Music, at(pad, 10, first, 33), m.panels.kit==0, text)
+  action(mut cx, t, "player", "Player", Icon.Music, at(pad, 10, first, 33), m.panels.kit==0, text)
   action(
     mut cx,
     t,
     "settings",
-    "Настройки",
+    "Settings",
     Icon.Settings,
     at(pad + first + 3, 10, second, 33),
     m.panels.kit==1,
@@ -161,7 +161,7 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
     mut cx,
     t,
     "game",
-    "Меню игры",
+    "Game menu",
     Icon.Game,
     at(pad + first + second + 6, 10, third, 33),
     m.panels.kit==2,
@@ -171,7 +171,7 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
     mut cx,
     t,
     "parts",
-    "Компоненты",
+    "Components",
     Icon.Parts,
     at(x - 2 * small - 6, 11, small, 31),
     m.visible("parts"),
@@ -181,7 +181,7 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
     mut cx,
     t,
     "look",
-    "Свойства",
+    "Properties",
     Icon.Properties,
     at(x - small - 3, 11, small, 31),
     m.visible("look"),
@@ -191,7 +191,7 @@ fn top(m: Model, cx: mut View[Msg], t: Kit) -> Unit {
     mut cx,
     t,
     "source",
-    "Код",
+    "Code",
     Icon.Code,
     at(x, 10, last, 33).border(t.rule, 1),
     m.visible("source"),
@@ -279,11 +279,11 @@ fn pane(m: Model, cx: mut View[Msg], t: Kit, p: Pane) -> Unit {
 
 fn hint(s: Side) -> String {
   return match s {
-    Tabs => "Во вкладку"
-    Top => "Сверху"
-    Bottom => "Снизу"
-    Left => "Слева"
-    Right => "Справа"
+    Tabs => "Tab"
+    Top => "Top"
+    Bottom => "Bottom"
+    Left => "Left"
+    Right => "Right"
   }
 }
 
@@ -394,9 +394,9 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
   block(mut cx, "line", at(0, 0, w, 1).surface(t.rule))
   let count = layout.panes.len()
   var status = if layout.compact {
-    "Вкладки · {count}"
+    "Tabs · {count}"
   } else {
-    "Области · {count}"
+    "Regions · {count}"
   }
   if !m.panels.status.is_empty() {
     status = m.panels.status
@@ -405,9 +405,9 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
     let text = caption(m)
     if !text.is_empty() {
       let title = m.name(m.desk.active)
-      status = "{title} · {text} / Esc — отмена"
+      status = "{title} · {text} / Esc to cancel"
     } else {
-      status = "Esc — отмена"
+      status = "Esc to cancel"
     }
   }
   mark(mut cx, "areas", 13, 0, 22, 38, Icon.Move, 16, t.dim)
@@ -416,7 +416,7 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
     mut cx,
     t,
     "undo",
-    "Отменить",
+    "Undo",
     Icon.Undo,
     at(x, 3, 34, 32).disabled(!m.desk.can_undo()).opacity(if m.desk.can_undo() {
       1.0f32
@@ -431,7 +431,7 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
       mut cx,
       t,
       "free",
-      "Разъединить",
+      "Undock all",
       Icon.Separate,
       at(x + 36, 3, free, 32),
       false,
@@ -443,9 +443,9 @@ fn bottom(m: Model, cx: mut View[Msg], t: Kit, layout: Layout) -> Unit {
     t,
     "default",
     if m.docking {
-      "Собрать"
+      "Dock all"
     } else {
-      "Сбросить"
+      "Reset"
     },
     Icon.Arrange,
     at(w - 6 - end, 3, end, 32),
@@ -501,34 +501,34 @@ pub fn render(m: Model, cx: mut View[Msg]) -> Unit {
       item(
         "zoom",
         if zoomed {
-          "Восстановить"
+          "Restore"
         } else {
-          "Развернуть"
+          "Maximize"
         }
       ),
     ]
     if docked {
-      actions.push(item("float", "Отделить"))
+      actions.push(item("float", "Detach"))
     } else {
       actions.push(
         item(
           "fold",
           if m.desk.window(k).folded {
-            "Раскрыть"
+            "Expand"
           } else {
-            "Свернуть"
+            "Minimize"
           }
         )
       )
     }
     if m.docking {
       if k!="sample" {
-        actions.push(item("tabs", "К примеру во вкладку"))
+        actions.push(item("tabs", "Tab with Preview"))
       }
-      actions.push(item("left", "Слева"))
-      actions.push(item("right", "Справа"))
-      actions.push(item("top", "Сверху"))
-      actions.push(item("bottom", "Снизу"))
+      actions.push(item("left", "Left"))
+      actions.push(item("right", "Right"))
+      actions.push(item("top", "Top"))
+      actions.push(item("bottom", "Bottom"))
     }
     t.context_menu(mut cx, "menu", actions, m.mx, m.my, m.width, m.height, Msg.Host("dismiss"))
   }

@@ -1,78 +1,101 @@
 # Ferrebar Studio
 
-Нативное приложение на Ferron для экспериментов с компонентами, оформлением и раскладками. Интерфейс рисуется через Vulkan. Плеер воспроизводит три инструментальных трека через OpenAL Soft. Обложки, музыка, шейдер и иконки входят в исполняемый файл.
+Explore the same Ferron components in a music player, a settings panel and a
+game menu. Change the theme, rearrange the workspace and inspect the Ferron
+code for the current preview. Studio embeds three original tracks, their
+cover art, the grid shader and the icons.
 
-## Запуск
+![Ferrebar Studio displaying the player, components and properties](https://raw.githubusercontent.com/ferrebar/studio/main/studio.png)
 
-Из каталога `~/Projects/ferron/ferrebar` выполните одну из команд.
+## Run on Linux
+
+Use Ferron and Anvil 0.11.0-alpha.5 or newer and a C compiler on x86-64.
+Install the development packages for Vulkan, GLFW 3.4, GTK 3, GLib, X11,
+ATK, the AT-SPI bridge, FreeType, HarfBuzz, FriBidi, Fontconfig, OpenAL Soft
+and libsndfile. You also need a Vulkan driver and a sans-serif font.
+Studio falls back to a simple grid if `spirv-val` is missing and uses
+a monotonic clock if no audio device is available.
+
+Extract the [Studio 0.1.0 source archive](https://pkg.ferron-lang.dev/dl/ferrebar/studio/0.1.0/studio-0.1.0.tar.gz)
+into an empty directory. Run these commands there. Anvil resolves the
+libraries through [pkg.ferron-lang.dev](https://pkg.ferron-lang.dev/@ferrebar).
 
 ```sh
-guide/scripts/studio
-guide/scripts/studio --floating
-guide/scripts/studio --reset-layout
+anvil build --release --locked
+./target/studio
 ```
 
-Готовый бинарник запускается напрямую из любого каталога.
+You can move the built executable to another directory. It uses the
+system libraries listed above.
 
-```sh
-~/Projects/ferron/ferrebar/studio/target/studio
-```
+## Explore the workspace
 
-Для сборки нужны Linux x86-64, Ferron и Anvil 0.11.0-alpha.5, компилятор C и соседние пакеты Ferrebar. Для запуска нужны Vulkan с драйвером, GLFW 3.4, GTK 3, ATK и AT-SPI, X11, FreeType, HarfBuzz, FriBidi, Fontconfig, кириллический шрифт, OpenAL Soft и libsndfile. Если `spirv-val` недоступен, точечная сетка рисуется примитивами. При отсутствии аудиоустройства индикатор плеера работает по монотонным часам.
+1. Hover over a row in **Components** to highlight the corresponding
+   element in **Preview**. Click to hide it, then click again to restore it.
+2. In **Properties**, change the title, accent, padding and corner radius.
+   Enable the waveform, play a track and drag the position slider.
+3. Open **Code** to see a live Ferron snippet. The complete responsive
+   implementation lives in [Studio Panels](https://github.com/ferrebar/studio-panels).
+4. Switch to **Settings** or **Game menu**. Each preview keeps its own
+   settings. Profile and game saves are simulated for the current session.
+5. Drag the **Properties** header onto the player. Drop in the center
+   to create tabs or at an edge to split the view. Drag a divider to resize.
+   Double-click the divider to share space evenly within panel limits.
+6. Use **Undock all** to float the panels and **Dock all** to restore
+   the columns. Panels can temporarily share tabs when space is tight.
 
-## Что попробовать
+| Gesture or key | Action |
+| --- | --- |
+| Shift while dragging | Keep a panel floating |
+| Drag a tab along its strip | Reorder tabs |
+| Drag a floating edge or corner | Resize a panel |
+| Double-click a header | Maximize or restore |
+| Right-click a header | Open the panel menu |
+| Esc | Cancel a drag, close a menu, restore a panel or hide code |
+| Ctrl+Z | Undo a layout change or undo typing in an active field |
+| F6 | Focus the next panel |
+| Arrow keys on a header or divider | Move, switch tabs or adjust the split |
+| Shift + arrow key | Move by one logical pixel |
+| Alt + arrow key | Dock to an edge |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Player, settings or game menu |
+| Ctrl+0 | Restore the default layout |
+| Ctrl+Q | Quit |
 
-1. В «Компонентах» наведите указатель на строку. Соответствующая часть примера подсветится. Нажмите, чтобы скрыть или вернуть её.
-2. В «Свойствах» поменяйте заголовок, цвет, отступ и скругление. Включите волну в плеере, запустите трек, перетащите ползунок позиции и попробуйте отключить звук.
-3. Откройте «Код». Вкладка показывает обновляемый фрагмент Ferron для текущей композиции. Полная адаптивная разметка находится в [studio_panels](../studio_panels/src/sample.fer). Редактировать код в самом приложении нельзя.
-4. Переключитесь на «Настройки» или «Меню игры». У каждого набора свои параметры. Сохранение профиля и игрового прогресса демонстрационное, данные остаются в памяти.
-5. Зажмите заголовок «Свойства» и перетащите на пример. Центр объединяет панели во вкладки. Боковые зоны делят область. У внешнего края можно разделить всё рабочее пространство. Синяя рамка показывает будущий размер до отпускания мыши. Недоступные направления скрыты.
-6. Потяните за полоску между областями. Двойной щелчок делит место поровну с учётом минимальных размеров. При сужении окна панели временно объединяются во вкладки.
-7. «Разъединить» переводит панели в свободное положение, сохраняя возможность пристыковать их обратно. «Собрать» возвращает стандартные колонки. Для полного отключения стыковки есть отдельный режим `--floating`.
+With a compatible X11 window manager, drag the empty part of the top bar
+to move the application or double-click to maximize it. Wayland and other
+window managers use system decorations.
 
-| Управление | Действие |
-|---|---|
-| Shift при перетаскивании | Оставить панель плавающей |
-| Перетаскивание по строке вкладок | Изменить порядок вкладок |
-| Края и углы свободной панели | Изменить размер |
-| Двойной щелчок по заголовку | Развернуть или восстановить |
-| Правая кнопка на заголовке | Открыть меню действий |
-| Esc | Отменить перенос, закрыть меню, выйти из разворота или скрыть код |
-| Ctrl+Z | Отменить изменение раскладки. В текстовом поле действует отмена редактирования |
-| F6 | Выбрать следующую панель |
-| Стрелки после выбора заголовка или разделителя | Переместить свободное окно, переключить вкладку или сдвинуть разделитель |
-| Shift со стрелкой | Шаг в один логический пиксель |
-| Alt со стрелкой | Пристыковать выбранную панель к краю |
-| Ctrl+1, Ctrl+2, Ctrl+3 | Плеер, настройки, меню игры |
-| Ctrl+0 | Стандартная раскладка |
-| Ctrl+Q | Закрыть Studio |
+## Options and saved state
 
-В X11 с оконным менеджером, поддерживающим системное перемещение, за свободную часть верхнего заголовка можно перетащить само окно ОС. Двойной щелчок разворачивает его. В Wayland и без подходящего оконного менеджера используется системная рамка. Внутренние панели в обоих режимах работают одинаково.
+Studio saves the layout, theme and selected preview on clean exit to
+`$XDG_STATE_HOME/ferrebar/studio.json`, defaulting to
+`~/.local/state/ferrebar/studio.json`. Floating mode uses `floating.json`.
+A pending drag is discarded. Invalid layouts revert to the defaults.
 
-## Параметры и хранение
+| Option | Effect |
+| --- | --- |
+| `--floating` or `--no-docking` | Disable docking and tabs |
+| `--system-frame` | Use system window decorations |
+| `--mute` | Skip opening an audio device |
+| `--reduce-motion` | Disable transitions |
+| `--reset-layout` | Start with the default layout |
+| `--no-save` | Skip reading and writing settings |
 
-При штатном закрытии приложение записывает раскладку, тему и выбранный набор во временный файл и заменяет им `$XDG_STATE_HOME/ferrebar/studio.json`. Если переменная не задана, используется `~/.local/state/ferrebar`. В режиме без стыковки настройки лежат в `floating.json`. Незавершённый перенос не сохраняется. Некорректная раскладка при чтении заменяется стандартной.
+## Reuse the components
 
-| Флаг | Эффект |
-|---|---|
-| `--floating` или `--no-docking` | Отключить пристыковку и объединение во вкладки |
-| `--system-frame` | Использовать системное оформление окна |
-| `--mute` | Не открывать аудиоустройство |
-| `--reduce-motion` | Отключить переходы UI |
-| `--reset-layout` | Начать с первоначальной раскладки |
-| `--no-save` | Пропустить чтение и запись настроек |
+- [UI Kit](https://pkg.ferron-lang.dev/@ferrebar/ui-kit) provides controls,
+  themes, icons and window chrome.
+- [UI Windows](https://pkg.ferron-lang.dev/@ferrebar/ui-windows) handles
+  independent panels. [UI Workspace](https://pkg.ferron-lang.dev/@ferrebar/ui-workspace)
+  lays out tabs and splitters. [UI Dock](https://pkg.ferron-lang.dev/@ferrebar/ui-dock)
+  adds gestures and undo.
+- [model.fer](src/model.fer) handles input and commands. [chrome.fer](src/chrome.fer)
+  draws headers and tooltips. [player.fer](src/player.fer) synchronizes audio.
+- [main.fer](src/main.fer) registers cover art, the icon atlas and the grid.
+  Run `sh assets/grid.sh` to rebuild the shader with glslc and spirv-val.
+  Use `python3 assets/music.py` with NumPy and FFmpeg to regenerate the music.
 
-## Как использовать в проекте
-
-- [ui_kit](../ui_kit) даёт базовые контролы, стили, пиктограммы и `Chrome` для отрисовки заголовка.
-- [ui_windows](../ui_windows) управляет независимыми окнами. По умолчанию стыковка, вкладки и запись позиции отключены.
-- [ui_workspace](../ui_workspace) рассчитывает дерево разделителей и вкладок. [ui_dock](../ui_dock) добавляет поверх него обработку жестов и отмену.
-- [model.fer](src/model.fer) связывает команды и ввод. [chrome.fer](src/chrome.fer) строит внешний вид и подсказки. [player.fer](src/player.fer) синхронизирует треки с интерфейсом.
-- [main.fer](src/main.fer) регистрирует три обложки, атлас иконок и материал сетки. Для пересборки шейдера выполните `sh assets/grid.sh`. Обложки экспортированы из согласованного макета Studio. Для повторной генерации музыки доступен `python3 assets/music.py` с NumPy и FFmpeg.
-
-## Проверки
-
-Из этой директории выполните следующие команды.
+## Checks
 
 ```sh
 anvil fmt --check
@@ -83,4 +106,7 @@ tests/window
 tests/wayland
 ```
 
-Оконные тесты создают изолированные дисплеи и временные профили. Для X11 нужны Xvfb, xauth, xdotool, dbus-run-session, ImageMagick и Python 3. Для Wayland нужны Sway и swaymsg. При наличии grim тест также делает снимок экрана. Снимки и логи находятся в `target/`. Проверки ввода, компоновки и виджетов запускаются и в каталогах соответствующих библиотек командой `anvil test --locked pkg`.
+The window tests use isolated displays and temporary profiles. Install
+Xvfb, xauth, xdotool, dbus-run-session, ImageMagick and Python 3 for X11.
+Wayland checks use Sway and swaymsg, with optional screenshots via grim.
+Screenshots and logs go to `target/`.

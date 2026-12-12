@@ -3,16 +3,20 @@ name = "studio"
 version = "0.1.0"
 ferron = ">=0.11.0-alpha.5"
 license = "MIT"
+description = "Explore live UI components, edit themes and rearrange dockable panels in a native Ferron application."
+repository = "https://github.com/ferrebar/studio"
+keywords = ["ui", "desktop", "editor"]
+include = ["src", "assets", "studio.png", "anvil.lock", "tests", "README.md", "LICENSE"]
 
 [dependencies]
-ui_windows = { path = "../ui_windows" }
-ui_workspace = { path = "../ui_workspace" }
-ui_dock = { path = "../ui_dock" }
-ui = { path = "../ui" }
-draw = { path = "../draw" }
-desktop = { path = "../desktop" }
-studio_panels = { path = "../studio_panels" }
-ui_kit = { path = "../ui_kit" }
-audio = { path = "../audio" }
-ui_vk = { path = "../ui_vk" }
-ui_text = { path = "../ui_text" }
+ui_windows = { package = "ferrebar/ui-windows", version = "^0.1.0" }
+ui_workspace = { package = "ferrebar/ui-workspace", version = "^0.1.0" }
+ui_dock = { package = "ferrebar/ui-dock", version = "^0.1.0" }
+ui = { package = "ferrebar/ui", version = "^0.1.0" }
+draw = { package = "ferrebar/draw", version = "^0.1.0" }
+desktop = { package = "ferrebar/desktop", version = "^0.1.0" }
+studio_panels = { package = "ferrebar/studio-panels", version = "^0.1.0" }
+ui_kit = { package = "ferrebar/ui-kit", version = "^0.1.0" }
+audio = { package = "ferrebar/audio", version = "^0.1.0" }
+ui_vk = { package = "ferrebar/ui-vk", version = "^0.1.0" }
+ui_text = { package = "ferrebar/ui-text", version = "^0.1.0" }

@@ -45,12 +45,12 @@ fn main(env: Env) -> Result[Unit, Failure] {
     env.console.print(
       "Ferrebar Studio   [--floating] [--system-frame] [--mute] [--reduce-motion] [--no-save] [--reset-layout]"
     )
-    env.console.print("--floating       Свободные окна без стыковки и вкладок")
-    env.console.print("--system-frame   Системные декорации окна")
-    env.console.print("--mute           Плеер без звукового устройства")
-    env.console.print("--reduce-motion  Отключить анимации")
-    env.console.print("--no-save        Не читать и не сохранять раскладку")
-    env.console.print("--reset-layout   Начать со стандартной раскладки")
+    env.console.print("--floating       Float panels without docking or tabs")
+    env.console.print("--system-frame   Use system window decorations")
+    env.console.print("--mute           Run without an audio device")
+    env.console.print("--reduce-motion  Disable animations")
+    env.console.print("--no-save        Skip loading and saving the layout")
+    env.console.print("--reset-layout   Start with the default layout")
     return Ok(Unit)
   }
   let docking = !args.contains("--floating") && !args.contains("--no-docking")
