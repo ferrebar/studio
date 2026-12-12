@@ -1,0 +1,387 @@
+use ui.view.View
+use ui.style.{Style, Align, Length}
+use ui_kit.{Kit, rgb, alpha}
+use ui_kit.icons.{Icon, icon}
+use pkg.{Panels, Msg, entries, palette}
+use pkg.sample
+
+fn grow() -> Length {
+  return Length.Grow(1.0f32)
+}
+fn ratio(n: Int, maximum: Int) -> f32 {
+  return (n.to_f64() / maximum.to_f64()).to_f32()
+}
+fn rename(text: String) -> Msg {
+  return Msg.Rename(text)
+}
+fn radius(value: f32) -> Msg {
+  return Msg.Radius(value)
+}
+fn padding(value: f32) -> Msg {
+  return Msg.Padding(value)
+}
+
+struct PartRows {
+  pad: Int, header: Int, line: Int, split: Int
+}
+fn geometry(kit: Int, h: Int) -> PartRows {
+  let compact = h<318
+  return PartRows {
+    pad: if compact {
+      4
+    } else {
+      8
+    },
+    header: if compact {
+      24
+    } else {
+      37
+    },
+    line: if compact {
+      ((h - 60) / 6).clamp(26, 34)
+    } else {
+      36
+    },
+    split: if kit==0 {
+      3
+    } else {
+      2
+    }
+  }
+}
+
+pub(pkg) fn hit_part(kit: Int, y: Int, w: Int, h: Int) -> String {
+  if y<0 || y>=h || w<156 {
+    return ""
+  }
+  let g = geometry(kit, h)
+  let rows = entries(kit)
+  if h<2 * (g.pad + g.header) + rows.len() * g.line {
+    return ""
+  }
+  var top = g.pad + g.header
+  for i in 0..rows.len() {
+    if i==g.split {
+      top += g.header
+    }
+    if y>=top && y<top + g.line {
+      return rows[i].id
+    }
+    top += g.line
+  }
+  return ""
+}
+
+fn parts(p: Panels, cx: mut View[Msg], kit: Kit, width: Int, height: Int) -> Unit {
+  let compact = height<318
+  let narrow = width<=245
+  let pad = if narrow {
+    6
+  } else {
+    8
+  }
+  let size = if narrow || compact {
+    12
+  } else {
+    13
+  }
+  let spacing = if narrow {
+    5
+  } else {
+    9
+  }
+  let g = geometry(p.kit, height)
+  let shape = if compact || width<195 {
+    14
+  } else {
+    16
+  }
+  let labels = [
+    ["CONTENT", "CONTROLS"],
+    ["PROFILE", "OPTIONS"],
+    ["SCENE", "ACTIONS"],
+  ]
+  let rows = entries(p.kit)
+  cx.column("list", kit.text().width(width.min(420)).padding(pad, g.pad))
+  for i in 0..rows.len() {
+    if i==0 || i==g.split {
+      let group = if i==0 {
+        0
+      } else {
+        1
+      }
+      cx.label(labels[p.kit][group], kit.text().height(g.header).size(11).padding(pad, 0).ink(kit.dim))
+    }
+    let item = rows[i]
+    let visible = p.visible(item.id)
+    let c = if visible {
+      kit.ink
+    } else {
+      kit.dim
+    }
+    let icon_color = if p.hovered==item.id {
+      kit.accent
+    } else if visible {
+      kit.dim
+    } else {
+      alpha(kit.dim, 0.62f32)
+    }
+    cx.stack(item.id, Style.new().height(g.line))
+    cx.button("toggle", "", Msg.Part(item.id), kit.quiet().fill().selected(visible).border(c, 0))
+    cx.name(item.title)
+    cx.row("body", Style.new().fill().padding(pad, 0).gap(spacing).align(Align.Center))
+    icon(mut cx, "icon", item.icon, shape, icon_color)
+    cx.label(item.title, kit.text().size(size).w(grow()).ink(c))
+    icon(
+      mut cx,
+      "eye",
+      if visible {
+        Icon.Eye
+      } else {
+        Icon.EyeOff
+      },
+      shape,
+      icon_color
+    )
+    cx.end()
+    cx.end()
+  }
+  cx.end()
+}
+
+fn swatches(p: Panels, cx: mut View[Msg], t: Kit, w: Int, compact: Bool) -> Unit {
+  let names = ["Purple", "Blue", "Green", "Orange", "Pink"]
+  let active = p.looks[p.kit].hue
+  let limit = if compact {
+    18
+  } else {
+    22
+  }
+  let d = limit.min((w - 18) / 5).max(12)
+  let row_h = d + 8
+  let gap = ((w - d * 5) / 4).max(2)
+  cx.row("swatches", Style.new().height(row_h).width(w).gap(gap).align(Align.Center))
+  for i in 0..5 {
+    let color = palette(i)
+    cx.stack("hue-{i}", Style.new().width(d).height(d).center())
+    if active==i {
+      cx.stack("ring", Style.new().width(d + 7).height(d + 7).radius(22).border(color, 2))
+      cx.end()
+    }
+    let style = Style.new().fill().pad(0).radius(22).surface(color).border(color, 0).selected(active==i)
+      .hover(Style.new().scale(1.08f32)).pressed(Style.new().scale(0.95f32))
+    cx.button("pick", "", Msg.Hue(i), t.animate(style))
+    cx.name(names[i])
+    if active==i {
+      icon(mut cx, "check", Icon.Check, (d - 7).max(10), rgb(0xffffff))
+    }
+    cx.end()
+  }
+  cx.end()
+}
+
+fn setting(
+  cx: mut View[Msg],
+  t: Kit,
+  key: String,
+  name: String,
+  w: Int,
+  n: Int,
+  value: f32,
+  change: fn(f32) -> Msg,
+  compact: Bool
+) -> Unit {
+  cx.column(key, t.text().gap(if compact {
+    2
+  } else {
+    6
+  }))
+  cx.row("legend", Style.new().height(18).align(Align.Center).gap(4))
+  cx.label(name, t.text().w(grow()))
+  cx.label("{n} px", t.text().size(12).ink(t.dim).w(Length.Fit))
+  cx.end()
+  t.range(mut cx, "slider", name, value, change, w, if compact {
+    16
+  } else {
+    20
+  })
+  cx.end()
+}
+
+fn look(p: Panels, cx: mut View[Msg], theme: Kit, width: Int, h: Int) -> Unit {
+  var t = theme
+  let appearance = p.looks[p.kit]
+  let w = width.min(410)
+  let narrow = w<=245
+  let compact = h<345
+  let inline = compact && w>=208
+  let pad = if narrow || compact {
+    12
+  } else {
+    18
+  }
+  let inner = w - pad * 2
+  let gap = if compact {
+    ((h - 196) / 5).clamp(5, 14)
+  } else if narrow {
+    17
+  } else {
+    20
+  }
+  if compact || narrow {
+    t.size = 12
+  }
+  cx.column("form", t.text().width(w).padding(pad, if compact {
+    8
+  } else {
+    16
+  }).gap(gap))
+  if inline {
+    cx.row("title", Style.new().height(28).align(Align.Center).gap(8))
+    t.label(mut cx, "Title")
+    cx.field("text", appearance.title, 20, rename, t.input_style().w(grow()).height(28))
+  } else {
+    cx.column("title", Style.new().gap(if compact {
+      3
+    } else {
+      8
+    }))
+    t.label(mut cx, "Title")
+    cx.field(
+      "text",
+      appearance.title,
+      20,
+      rename,
+      t.input_style().height(if compact {
+        28
+      } else {
+        34
+      })
+    )
+  }
+  cx.name("Title")
+  cx.end()
+  if inline {
+    let width = (inner - 64).min(190)
+    cx.row("accent", Style.new().height(26).align(Align.Center).gap(8))
+    cx.label("Accent", t.text().w(grow()))
+    swatches(p, mut cx, t, width, true)
+  } else {
+    cx.column("accent", Style.new().gap(if compact {
+      3
+    } else {
+      5
+    }))
+    t.label(mut cx, "Accent")
+    swatches(p, mut cx, t, inner, compact)
+  }
+  cx.end()
+  setting(
+    mut cx,
+    t,
+    "radius",
+    "Radius",
+    inner,
+    appearance.radius,
+    ratio(appearance.radius, 28),
+    radius,
+    compact
+  )
+  setting(
+    mut cx,
+    t,
+    "padding",
+    "Padding",
+    inner,
+    appearance.padding,
+    ratio(appearance.padding - 6, 18),
+    padding,
+    compact
+  )
+  cx.column("animation", Style.new().gap(if compact {
+    6
+  } else {
+    14
+  }))
+  cx.stack("divider", Style.new().height(1).surface(t.rule))
+  cx.end()
+  t.toggle(mut cx, "motion", "Animation", appearance.motion, Msg.Animate)
+  cx.end()
+  cx.end()
+}
+
+// Prefer wrapping at argument boundaries. The renderer handles unusually
+// wide text and long unbroken literals using measured grapheme widths.
+pub(pkg) fn soft_wrap(line: String, budget: Int) -> String {
+  if line.len()<=budget {
+    return line
+  }
+  var rows: List[String] = []
+  var row = ""
+  for word in line.split(" ") {
+    if row.len() + word.len() + 1 > budget && !row.trim().is_empty() {
+      rows.push(row.trim_end())
+      row = "    " + word + " "
+    } else {
+      row += word + " "
+    }
+  }
+  rows.push(row.trim_end())
+  return rows.join("\n")
+}
+
+fn code(p: Panels, cx: mut View[Msg], theme: Kit, w: Int) -> Unit {
+  let pad = if w<246 {
+    9
+  } else {
+    14
+  }
+  let size = if w<246 {
+    11
+  } else {
+    12
+  }
+  let keyword = rgb(if p.dark {
+    0xbc9bf5
+  } else {
+    0x7140bc
+  })
+  let literal = rgb(if p.dark {
+    0x63ceb3
+  } else {
+    0x13705f
+  })
+  cx.column("code", theme.text().width(w).pad(pad).gap(2))
+  for line in p.source().split("\n") {
+    let color = if line.contains("\"") {
+      literal
+    } else if line.contains("let ") || line.contains("Motion") || line.contains("var ") {
+      keyword
+    } else {
+      theme.ink
+    }
+    cx.label(
+      soft_wrap(line, (w - 2 * pad) * 5 / (size * 3)),
+      theme.text().ink(color).size(size).wrap().min_height(size + 2)
+    )
+  }
+  cx.end()
+}
+
+pub(pkg) fn render(p: Panels, cx: mut View[Msg], key: String, w: Int, h: Int) -> Unit {
+  let theme = p.theme()
+  var style = theme.text().width(w).height(h).align(Align.Center)
+  if key!="sample" {
+    style = style.surface(theme.panel)
+  }
+  cx.scroll(key, style)
+  match key {
+    "parts" => parts(p, mut cx, theme, w, h)
+    "look" => look(p, mut cx, theme, w, h)
+    "sample" => sample.render(p, mut cx, theme, w, h)
+    "source" => code(p, mut cx, theme, w)
+    _ => {
+    }
+  }
+  cx.end()
+}

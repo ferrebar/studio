@@ -1,0 +1,368 @@
+use draw.Color
+use ui.view.View
+use ui_kit.{Kit, rgb}
+use ui_kit.icons.Icon
+use pkg.panels
+use pkg.source
+
+#[derive(Eq)]
+pub type Msg =
+  | Host(action: String)
+  | Part(id: String)
+  | Rename(text: String)
+  | Hue(index: Int)
+  | Radius(value: f32)
+  | Padding(value: f32)
+  | Animate
+  | Previous | Next | Play | Like | Mute
+  | Volume(value: f32)
+  | Seek(value: f32)
+  | Profile(text: String)
+  | Quality(index: Int)
+  | Alerts | Hints | Apply
+  | Resume | Save | Settings | Leave
+
+pub(pkg) struct Look {
+  pub(pkg) title: String,
+  pub(pkg) hue: Int,
+  pub(pkg) radius: Int,
+  pub(pkg) padding: Int,
+  pub(pkg) motion: Bool,
+  pub(pkg) hidden: List[String],
+}
+
+fn kit_title(i: Int) -> String {
+  let titles = ["Player", "Settings", "Game menu"]
+  return titles[i]
+}
+
+fn look(i: Int) -> Look {
+  return Look { title: kit_title(i), hue: i + 1, radius: 16, padding: 16, motion: true, hidden: ["wave"] }
+}
+
+pub(pkg) fn palette(i: Int) -> Color {
+  let colors = [0x7655e9, 0x3477db, 0x138571, 0xde6537, 0xce4476]
+  return rgb(colors[i])
+}
+
+pub struct Panels {
+  pub kit: Int,
+  pub dark: Bool,
+  pub track: Int,
+  pub volume: f32,
+  pub muted: Bool,
+  pub playing: Bool,
+  pub position: f32,
+  pub grid: Bool,
+  pub shadow: Bool,
+  pub status: String,
+  pub saved_profile: Option[ProfileState],
+  pub saved_game: Bool,
+  pub(pkg) hovered: String,
+  pub(pkg) looks: List[Look],
+  pub(pkg) art: Int,
+  pub(pkg) liked: List[Bool],
+  pub(pkg) profile: String,
+  pub(pkg) quality: Int,
+  pub(pkg) alerts: Bool,
+  pub(pkg) hints: Bool,
+  pub(pkg) running: Bool,
+  pub(pkg) home: Bool,
+}
+
+impl Panels {
+  pub fn new() -> Panels {
+    return Panels {
+      kit: 0,
+      dark: false,
+      track: 0,
+      volume: 0.68f32,
+      muted: false,
+      playing: false,
+      position: 74.0f32 / 218.0f32,
+      grid: true,
+      shadow: true,
+      status: "",
+      saved_profile: None,
+      saved_game: false,
+      hovered: "",
+      looks: [look(0), look(1), look(2)],
+      art: 1,
+      liked: [false, false, false],
+      profile: "Alex",
+      quality: 1,
+      alerts: true,
+      hints: false,
+      running: false,
+      home: false
+    }
+  }
+  pub fn set_art(mut self, first: Int) -> Unit {
+    self.art = first.max(1)
+  }
+  pub fn switch_kit(mut self, i: Int) -> Unit {
+    if i<0 || i>=3 {
+      return
+    }
+    self.hovered = ""
+    self.kit = i
+    self.playing = false
+    self.running = false
+    self.home = false
+    self.status = ""
+  }
+  /// Move in logical coordinates relative to the components panel, or use
+  /// -1 to clear. Returns true when the visible highlight needs a rebuild.
+  pub fn hover_part(mut self, local_y: Int, w: Int, h: Int) -> Bool {
+    let next = panels.hit_part(self.kit, local_y, w, h)
+    if self.hovered==next {
+      return false
+    }
+    self.hovered = next
+    return true
+  }
+  pub fn title(self) -> String {
+    let name = self.looks[self.kit].title
+    return if name.is_empty() {
+      kit_title(self.kit)
+    } else {
+      name
+    }
+  }
+  pub fn accent(self) -> Color {
+    return palette(self.looks[self.kit].hue)
+  }
+  pub fn filename(self) -> String {
+    let files = ["player.fer", "settings.fer", "pause.fer"]
+    return files[self.kit]
+  }
+  pub fn duration(self) -> Int {
+    let lengths = [218, 184, 206]
+    return lengths[self.track]
+  }
+  pub fn source(self) -> String {
+    return source.code(self)
+  }
+  pub fn track_title(self) -> String {
+    let names = ["After Sunset", "White Nights", "Distant Light"]
+    return names[self.track]
+  }
+  pub fn artist(self) -> String {
+    let artists = ["North Shore", "Skyline", "Still Water"]
+    return artists[self.track]
+  }
+  pub fn gain(self) -> f32 {
+    return if self.muted {
+      0.0f32
+    } else {
+      self.volume
+    }
+  }
+  pub fn visible(self, id: String) -> Bool {
+    return !self.looks[self.kit].hidden.contains(id)
+  }
+  pub fn animated(self) -> Bool {
+    return self.looks[self.kit].motion
+  }
+  pub(pkg) fn theme(self) -> Kit {
+    var t = Kit.new(self.dark, self.accent())
+    t.motion = self.animated()
+    return t
+  }
+  pub fn update(mut self, msg: Msg) -> Unit {
+    let i = self.kit
+    match msg {
+      Host(_) => {
+      }
+      Part(id) => {
+        for item in entries(i) {
+          if item.id!=id {
+            continue
+          }
+          var visible = true
+          var hidden = self.looks[i].hidden
+          for k in 0..hidden.len() {
+            if hidden[k]==id {
+              let _ = hidden.remove(k)
+              visible = false
+              break
+            }
+          }
+          if visible {
+            hidden.push(id)
+            if id=="play" {
+              self.playing = false
+            }
+          }
+          self.looks[i].hidden = hidden
+          self.status = if visible {
+            "{item.title} · hidden"
+          } else {
+            "{item.title} · visible"
+          }
+          break
+        }
+      }
+      Rename(text) => self.looks[i].title = text[..text.len().min(20)]
+      Hue(index) => {
+        if index>=0 && index<5 {
+          self.looks[i].hue = index
+        }
+      }
+      Radius(value) => self.looks[i].radius = scale(value, 28)
+      Padding(value) => self.looks[i].padding = 6 + scale(value, 18)
+      Animate => self.looks[i].motion = !self.looks[i].motion
+      Previous | Next => {
+        self.track = (self.track + if msg==Msg.Next {
+          1
+        } else {
+          2
+        })%3
+        self.position = 0.0f32
+        self.status = self.track_title()
+      }
+      Play => {
+        self.playing = !self.playing
+        if self.playing && self.position>=1.0f32 {
+          self.position = 0.0f32
+        }
+        self.status = if self.playing {
+          "Playing · {self.track_title()}"
+        } else {
+          "Pause"
+        }
+      }
+      Like => self.liked[self.track] = !self.liked[self.track]
+      Mute => {
+        if self.volume<=0.0f32 {
+          self.volume = 0.68f32
+          self.muted = false
+        } else {
+          self.muted = !self.muted
+        }
+      }
+      Seek(value) => {
+        if value.is_finite() {
+          self.position = value.clamp(0.0f32, 1.0f32)
+        }
+      }
+      Volume(value) => {
+        if value.is_finite() {
+          self.volume = value.clamp(0.0f32, 1.0f32)
+          self.muted = false
+        }
+      }
+      Profile(text) => self.profile = text[..text.len().min(32)]
+      Quality(index) => {
+        if index>=0 && index<3 {
+          self.quality = index
+        }
+      }
+      Alerts => self.alerts = !self.alerts
+      Hints => self.hints = !self.hints
+      Apply => {
+        let name = if self.profile.is_empty() {
+          "Guest"
+        } else {
+          self.profile
+        }
+        self.saved_profile = Some(
+          ProfileState {
+            name: name,
+            quality: self.quality,
+            alerts: self.alerts,
+            hints: self.hints,
+            volume: self.volume
+          }
+        )
+        self.status = "Profile · {name} · saved"
+      }
+      Resume => {
+        self.running = !self.running
+        self.home = false
+        self.status = if self.running {
+          "Game resumed"
+        } else {
+          "Pause"
+        }
+      }
+      Save => {
+        self.saved_game = true
+        self.status = "Chapter 03 · saved"
+      }
+      Settings => self.switch_kit(1)
+      Leave => {
+        self.running = false
+        self.home = true
+        self.status = "Main menu"
+      }
+    }
+  }
+  /// The host owns the panel title bar. Dimensions refer only to its content.
+  pub fn render(self, cx: mut View[Msg], key: String, w: Int, h: Int) -> Unit {
+    if w>0 && h>0 {
+      panels.render(self, mut cx, key, w, h)
+    }
+  }
+}
+
+pub struct ProfileState {
+  pub name: String,
+  pub quality: Int,
+  pub alerts: Bool,
+  pub hints: Bool,
+  pub volume: f32,
+}
+
+pub(pkg) struct PartInfo {
+  pub(pkg) id: String,
+  pub(pkg) title: String,
+  pub(pkg) icon: Icon,
+}
+
+fn part(id: String, title: String, symbol: Icon) -> PartInfo {
+  return PartInfo { id: id, title: title, icon: symbol }
+}
+
+pub(pkg) fn entries(kit: Int) -> List[PartInfo] {
+  return match kit {
+    0 => [
+      part("art", "Cover", Icon.Image),
+      part("name", "Title", Icon.Type),
+      part("wave", "Waveform", Icon.Music),
+      part("time", "Progress", Icon.Timer),
+      part("play", "Buttons", Icon.CirclePlay),
+      part("volume", "Volume", Icon.Volume),
+    ]
+    1 => [
+      part("user", "Name", Icon.Profile),
+      part("mode", "Quality", Icon.Arrange),
+      part("gain", "Volume", Icon.Properties),
+      part("alerts", "Notifications", Icon.Bell),
+      part("hints", "Hints", Icon.Chat),
+      part("apply", "Save", Icon.Check),
+    ]
+    _ => [
+      part("scene", "Landscape", Icon.Mountain),
+      part("chapter", "Chapter", Icon.Flag),
+      part("resume", "Resume", Icon.Play),
+      part("save", "Save", Icon.Save),
+      part("gear", "Settings", Icon.Settings),
+      part("leave", "Quit", Icon.Leave),
+    ]
+  }
+}
+
+pub(pkg) fn scale(value: f32, max: Int) -> Int {
+  return (f64.from(value.clamp(0.0f32, 1.0f32)) * max.to_f64()).round().try_to_int().unwrap_or(0)
+}
+
+pub fn seek(value: f32) -> Msg {
+  return Msg.Seek(value)
+}
+pub fn volume(value: f32) -> Msg {
+  return Msg.Volume(value)
+}
+pub fn edit(text: String) -> Msg {
+  return Msg.Profile(text)
+}

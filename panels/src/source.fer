@@ -1,0 +1,141 @@
+// Produce an editable fragment with ordinary Ferron calls and live values.
+// Escape interpolation braces as well as string delimiters in user content.
+use pkg.Panels
+
+fn quoted(value: String) -> String {
+  let escaped = value.replace("\\", "\\\\").replace("\"", "\\\"").replace(r#"{"#, r#"{{"#).replace(r#"}"#, r#"}}"#)
+  return "\"" + escaped.replace("\n", "\\n").replace("\r", "\\r") + "\""
+}
+fn component(value: f32) -> String {
+  return "{value:.4f}f32"
+}
+
+fn transport(p: Panels, lines: mut List[String]) -> Unit {
+  if p.visible("art") {
+    lines.push("  cx.image(\"art\", {p.art+p.track}, Style.new().height(140))")
+  }
+  if p.visible("name") {
+    lines.push("  cx.label({quoted(p.track_title())}, kit.text().size(18))")
+    lines.push("  cx.label({quoted(p.artist())}, kit.text().ink(kit.dim))")
+    lines.push("  kit.button(mut cx, \"like\", \"♡\", Msg.Like)")
+  }
+  if p.visible("wave") {
+    lines.push("  cx.meter(\"wave\", {component(p.gain())}, Style.new().height(32))")
+  }
+  if p.visible("time") {
+    lines.push("  kit.slider(mut cx, \"time\", \"Position\",")
+    lines.push("    {component(p.position)}, seek)")
+  }
+  if p.visible("play") {
+    let action = if p.playing {
+      "Pause"
+    } else {
+      "Play"
+    }
+    lines.push("  cx.row(\"buttons\", Style.new().gap(8).center())")
+    lines.push("  kit.button(mut cx, \"prev\", \"◀\", Msg.Previous)")
+    lines.push("  kit.primary(mut cx, \"play\", \"{action}\", Msg.Play)")
+    lines.push("  kit.button(mut cx, \"next\", \"▶\", Msg.Next)")
+    lines.push("  cx.end()")
+  }
+  if p.visible("volume") {
+    lines.push("  kit.button(mut cx, \"mute\", \"Sound\", Msg.Mute)")
+    gain(p, mut lines)
+  }
+}
+fn gain(p: Panels, lines: mut List[String]) -> Unit {
+  lines.push("  kit.slider(mut cx, \"volume\", \"Volume\",")
+  lines.push("    {component(p.gain())}, volume)")
+}
+fn profile(p: Panels, lines: mut List[String]) -> Unit {
+  if p.visible("user") {
+    lines.push("  kit.input(mut cx, \"user\", \"Profile name\",")
+    lines.push("    {quoted(p.profile)}, 32, edit)")
+  }
+  if p.visible("mode") {
+    lines.push("  kit.tabs(mut cx, \"mode\", [")
+    let titles = ["Low", "Medium", "High"]
+    for i in 0..3 {
+      lines.push("    Item[Msg].new(\"{i}\", \"{titles[i]}\", Msg.Quality({i})),")
+    }
+    lines.push("  ], \"{p.quality}\")")
+  }
+  if p.visible("gain") {
+    gain(p, mut lines)
+  }
+  if p.visible("alerts") {
+    lines.push("  kit.toggle(mut cx, \"alerts\", \"Notifications\",")
+    lines.push("    {p.alerts}, Msg.Alerts)")
+  }
+  if p.visible("hints") {
+    lines.push("  kit.toggle(mut cx, \"hints\", \"Hints\",")
+    lines.push("    {p.hints}, Msg.Hints)")
+  }
+  if p.visible("apply") {
+    lines.push("  kit.primary(mut cx, \"save\", \"Save\", Msg.Apply)")
+  }
+}
+fn game(p: Panels, lines: mut List[String]) -> Unit {
+  if p.visible("scene") {
+    lines.push("  cx.image(\"scene\", {p.art+2}, Style.new().height(129))")
+  }
+  if p.home {
+    lines.push("  kit.primary(mut cx, \"start\", \"Start game\", Msg.Resume)")
+    return
+  }
+  if p.visible("chapter") {
+    lines.push("  kit.label(mut cx, \"Mountain Pass · Chapter 03\")")
+  }
+  if p.visible("resume") {
+    let title = if p.running {
+      "Pause"
+    } else {
+      "Resume"
+    }
+    lines.push("  kit.primary(mut cx, \"resume\", \"{title}\", Msg.Resume)")
+  }
+  if p.visible("save") {
+    lines.push("  kit.button(mut cx, \"save\", \"Save game\", Msg.Save)")
+  }
+  if p.visible("gear") {
+    lines.push("  kit.button(mut cx, \"gear\", \"Settings\", Msg.Settings)")
+  }
+  if p.visible("leave") {
+    lines.push("  kit.button(mut cx, \"leave\", \"Exit to menu\", Msg.Leave)")
+  }
+}
+
+pub(pkg) fn code(p: Panels) -> String {
+  let accent = p.accent()
+  let look = p.looks[p.kit]
+  let keys = ["player", "settings", "pause"]
+  var lines = [
+    "let accent = Color.rgba(",
+    "  {component(accent.r)}, {component(accent.g)},",
+    "  {component(accent.b)}, 1.0f32)",
+    "",
+    "var kit = Kit.new({p.dark}, accent)",
+    "kit.motion = {look.motion}",
+    "let box = kit.text()",
+    "  .pad({look.padding}).radius({look.radius})",
+    "  .surface(kit.panel).gap(11)",
+  ]
+  if look.motion {
+    lines.push("  .transition(Property.Radius,")
+    lines.push("    Motion.out(170))")
+  }
+  lines.push("")
+  lines.push("cx.column(\"{keys[p.kit]}\", box)")
+  lines.push("  cx.name({quoted(p.title())})")
+  let before = lines.len()
+  match p.kit {
+    0 => transport(p, mut lines)
+    1 => profile(p, mut lines)
+    _ => game(p, mut lines)
+  }
+  if before==lines.len() {
+    lines.push("  kit.label(mut cx, \"No components\")")
+  }
+  lines.push("cx.end()")
+  return lines.join("\n")
+}

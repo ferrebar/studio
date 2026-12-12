@@ -5,13 +5,13 @@ root = "."
 source = "."
 name = "studio"
 version = "0.1.0"
-fingerprint = "fnv1a64:66a6fa3e288fbcf3"
+fingerprint = "fnv1a64:f6bc5dabd028b8c3"
 
 [packages.dependencies]
 audio = "registry+https://pkg.ferron-lang.dev/ferrebar/audio@0.1.0"
 desktop = "registry+https://pkg.ferron-lang.dev/ferrebar/desktop@0.1.0"
 draw = "registry+https://pkg.ferron-lang.dev/ferrebar/draw@0.1.0"
-studio_panels = "registry+https://pkg.ferron-lang.dev/ferrebar/studio-panels@0.1.0"
+studio_panels = "panels"
 ui = "registry+https://pkg.ferron-lang.dev/ferrebar/ui@0.1.0"
 ui_dock = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-dock@0.1.0"
 ui_kit = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-kit@0.1.0"
@@ -19,6 +19,17 @@ ui_text = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-text@0.1.0"
 ui_vk = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-vk@0.1.0"
 ui_windows = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-windows@0.1.0"
 ui_workspace = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-workspace@0.1.0"
+
+[[packages]]
+source = "panels"
+name = "studio-panels"
+version = "0.1.0"
+fingerprint = "fnv1a64:e891ccdc493a71a9"
+
+[packages.dependencies]
+draw = "registry+https://pkg.ferron-lang.dev/ferrebar/draw@0.1.0"
+ui = "registry+https://pkg.ferron-lang.dev/ferrebar/ui@0.1.0"
+ui_kit = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-kit@0.1.0"
 
 [[packages]]
 source = "registry+https://pkg.ferron-lang.dev/ferrebar/audio@0.1.0"
@@ -50,18 +61,6 @@ name = "draw"
 version = "0.1.0"
 fingerprint = "fnv1a64:2661b21514ca61b4"
 checksum = "sha256:aa8f491bb42ac8c934c032c91804557510737416d91aef587813f9ad47917733"
-
-[[packages]]
-source = "registry+https://pkg.ferron-lang.dev/ferrebar/studio-panels@0.1.0"
-name = "studio-panels"
-version = "0.1.0"
-fingerprint = "fnv1a64:4ebd1b11cacc8ab7"
-checksum = "sha256:22e6d9a1fb751e3b96515725d8563f050f93f0b138099e50f3b268afe5b86b9a"
-
-[packages.dependencies]
-draw = "registry+https://pkg.ferron-lang.dev/ferrebar/draw@0.1.0"
-ui = "registry+https://pkg.ferron-lang.dev/ferrebar/ui@0.1.0"
-ui_kit = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-kit@0.1.0"
 
 [[packages]]
 source = "registry+https://pkg.ferron-lang.dev/ferrebar/ui-dock@0.1.0"

@@ -16,9 +16,8 @@ and libsndfile. You also need a Vulkan driver and a sans-serif font.
 Studio falls back to a simple grid if `spirv-val` is missing and uses
 a monotonic clock if no audio device is available.
 
-Extract the [Studio 0.1.0 source archive](https://pkg.ferron-lang.dev/dl/ferrebar/studio/0.1.0/studio-0.1.0.tar.gz)
-into an empty directory. Run these commands there. Anvil resolves the
-libraries through [pkg.ferron-lang.dev](https://pkg.ferron-lang.dev/@ferrebar).
+Run these commands from the root of this repository. The demo includes its
+[panel components](panels/). Anvil resolves the reusable libraries through [pkg.ferron-lang.dev](https://pkg.ferron-lang.dev/@ferrebar).
 
 ```sh
 anvil build --release --locked
@@ -35,7 +34,7 @@ system libraries listed above.
 2. In **Properties**, change the title, accent, padding and corner radius.
    Enable the waveform, play a track and drag the position slider.
 3. Open **Code** to see a live Ferron snippet. The complete responsive
-   implementation lives in [Studio Panels](https://github.com/ferrebar/studio-panels).
+   implementation lives in [Studio Panels](panels/).
 4. Switch to **Settings** or **Game menu**. Each preview keeps its own
    settings. Profile and game saves are simulated for the current session.
 5. Drag the **Properties** header onto the player. Drop in the center

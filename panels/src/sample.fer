@@ -1,0 +1,529 @@
+use draw.{Color, Rect}
+use ui.scene.{Scene, Primitive}
+use ui.view.View
+use ui.style.{Style, Length, Align, Resolved}
+use ui.motion.{Motion, Property}
+use ui_kit.{Kit, Item, rgb, alpha}
+use ui_kit.icons.{Icon, icon}
+use pkg.{Panels, Msg, entries, volume, seek, edit, scale}
+
+fn grow() -> Length {
+  return Length.Grow(1.0f32)
+}
+fn time(seconds: Int) -> String {
+  let minutes = seconds / 60
+  let tail = seconds%60
+  return if tail<10 {
+    "{minutes}:0{tail}"
+  } else {
+    "{minutes}:{tail}"
+  }
+}
+
+// A separate paint-only child keeps layout, masks and input regions intact.
+fn outline(scene: mut Scene, r: Rect, style: Resolved) -> Unit {
+  let d = 4.0f32
+  var ring = Primitive.new(Rect.new(r.x - d, r.y - d, r.w + 2.0f32 * d, r.h + 2.0f32 * d), alpha(style.accent, 0.0f32))
+  ring.border = style.accent
+  ring.radius = style.radius + d
+  ring.stroke = 2.0f32
+  scene.add(ring)
+}
+fn highlight(p: Panels, cx: mut View[Msg], id: String, radius: Int) -> Unit {
+  if p.hovered==id && p.visible(id) {
+    cx.canvas("outline", outline, Style.new().fill().absolute(0, 0).radius(radius).accent(p.accent()))
+  }
+}
+
+fn media(
+  cx: mut View[Msg],
+  t: Kit,
+  key: String,
+  title: String,
+  symbol: Icon,
+  size: Int,
+  glyph: Int,
+  color: Color,
+  msg: Msg,
+  primary: Bool
+) -> Unit {
+  var style = t.quiet().fill().radius(size)
+  if primary {
+    style = t.animate(
+      Style.new().fill().pad(0).radius(size).surface(t.accent).accent(t.ink)
+        .shadow(alpha(t.accent, 0.26f32), 7, 3)
+        .hover(Style.new().scale(1.06f32)).pressed(Style.new().scale(0.96f32))
+    )
+  }
+  cx.stack(key, Style.new().width(size).height(size).center())
+  cx.button("press", "", msg, style)
+  cx.name(title)
+  icon(mut cx, "symbol", symbol, glyph, color)
+  cx.end()
+}
+
+fn cover(p: Panels, cx: mut View[Msg], t: Kit, w: Int, h: Int, game: Bool) -> Unit {
+  let art = if game {
+    p.art + 2
+  } else {
+    p.art + p.track
+  }
+  let key = if game {
+    "scene"
+  } else {
+    "art"
+  }
+  let radius = p.looks[p.kit].radius * 65 / 100
+  let style = t.animate(Style.new().width(w).height(h).mask().radius(radius))
+  cx.stack(key, Style.new().width(w).height(h))
+  cx.stack("mask", style)
+  let image_w = w.max(h * 195 / 100)
+  let image_h = h.max(w * 100 / 195)
+  cx.image(
+    "image",
+    art,
+    Style.new().absolute((w - image_w) / 2, (h - image_h) / 2).width(image_w).height(image_h)
+  )
+  cx.name("Sun over a mountain lake")
+  if game {
+    let color = rgb(0x11142a)
+    let title = if p.home {
+      "Mountain Pass"
+    } else if p.running {
+      "Playing"
+    } else {
+      "Pause"
+    }
+    cx.stack("shade", Style.new().fill().gradient(alpha(color, 0.0f32), alpha(color, 0.50f32)))
+    cx.end()
+    cx.label(
+      title,
+      t.text().ink(rgb(0xffffff)).size(if w<200 {
+        16
+      } else {
+        19
+      })
+        .absolute(14, (h - 37).max(0)).width((w - 20).max(1)).height(28)
+    )
+  }
+  cx.end()
+  highlight(p, mut cx, key, radius)
+  cx.end()
+}
+
+fn gain(p: Panels, cx: mut View[Msg], t: Kit, w: Int, player: Bool) -> Unit {
+  let value = p.gain()
+  let percent = scale(value, 100)
+  let gap = if w<226 {
+    5
+  } else {
+    10
+  }
+  let width = if player {
+    w - 26 - 37 - gap * 2
+  } else {
+    w - 37 - gap
+  }
+  cx.row("volume", Style.new().height(26).gap(gap).align(Align.Center))
+  if player {
+    let symbol = if value>0.0f32 {
+      Icon.Volume
+    } else {
+      Icon.Muted
+    }
+    let title = if value>0.0f32 {
+      "Mute"
+    } else {
+      "Unmute"
+    }
+    media(mut cx, t, "mute", title, symbol, 26, 17, t.ink, Msg.Mute, false)
+  }
+  t.range(mut cx, "level", "Volume", value, volume, width.max(24), 20)
+  cx.label("{percent}%", t.text().size(12).ink(t.dim).w(Length.Fit))
+  if player {
+    highlight(p, mut cx, "volume", 4)
+  }
+  cx.end()
+}
+
+fn track(p: Panels, cx: mut View[Msg], t: Kit, w: Int, short: Bool) -> Unit {
+  if p.visible("name") {
+    let small = short || w<240
+    let size = if small {
+      14
+    } else {
+      18
+    }
+    cx.row(
+      "name",
+      Style.new().height(if small {
+        35
+      } else {
+        42
+      }).gap(5).align(Align.Center)
+    )
+    cx.column("details", Style.new().w(grow()).gap(1))
+    cx.label(p.track_title(), t.text().size(size))
+    cx.label(p.artist(), t.text().size(if small {
+      11
+    } else {
+      12
+    }).ink(t.dim))
+    cx.end()
+    let liked = p.liked[p.track]
+    let symbol = if liked {
+      Icon.Liked
+    } else {
+      Icon.Heart
+    }
+    let title = if liked {
+      "Remove from favorites"
+    } else {
+      "Add to favorites"
+    }
+    media(
+      mut cx,
+      t,
+      "like",
+      title,
+      symbol,
+      29,
+      17,
+      if liked {
+        t.accent
+      } else {
+        t.ink
+      },
+      Msg.Like,
+      false
+    )
+    highlight(p, mut cx, "name", 4)
+    cx.end()
+  }
+  if p.visible("wave") {
+    let style = Style.new().height(if short {
+      22
+    } else {
+      32
+    }).accent(t.accent)
+    cx.stack("wave", Style.new())
+    if t.motion {
+      cx.meter("bars", p.gain(), style)
+    } else {
+      t.shader(mut cx, "bars", 1, [p.gain()], style)
+    }
+    highlight(p, mut cx, "wave", 4)
+    cx.end()
+  }
+  if p.visible("time") {
+    let duration = p.duration()
+    let size = t.text().ink(t.dim).size(11)
+    cx.column("time", Style.new())
+    t.range(mut cx, "position", "Position", p.position, seek, w, 17)
+    cx.row("times", Style.new().height(15))
+    cx.label(time(scale(p.position, duration)), size.w(grow()))
+    cx.label(time(duration), size.w(Length.Fit))
+    cx.end()
+    highlight(p, mut cx, "time", 4)
+    cx.end()
+  }
+  if p.visible("play") {
+    let d = if short {
+      32
+    } else {
+      44
+    }
+    let symbol = if p.playing {
+      Icon.Pause
+    } else {
+      Icon.Play
+    }
+    let title = if p.playing {
+      "Pause"
+    } else {
+      "Play"
+    }
+    cx.row("play", Style.new().center().height(d).gap(if w<170 {
+      8
+    } else {
+      14
+    }))
+    media(
+      mut cx,
+      t,
+      "previous",
+      "Previous",
+      Icon.Previous,
+      32,
+      19,
+      t.ink,
+      Msg.Previous,
+      false
+    )
+    media(mut cx, t, "play", title, symbol, d, 20, rgb(0xffffff), Msg.Play, true)
+    media(mut cx, t, "next", "Next", Icon.Next, 32, 19, t.ink, Msg.Next, false)
+    highlight(p, mut cx, "play", 4)
+    cx.end()
+  }
+  if p.visible("volume") {
+    gain(p, mut cx, t, w, true)
+  }
+}
+
+fn settings(p: Panels, cx: mut View[Msg], theme: Kit, w: Int, short: Bool) -> Unit {
+  let t = theme
+  let gap = if short {
+    3
+  } else {
+    6
+  }
+  if p.visible("user") {
+    cx.column("user", Style.new().gap(gap))
+    t.label(mut cx, "Profile name")
+    t.input(mut cx, "input", "Profile name", p.profile, 32, edit)
+    highlight(p, mut cx, "user", 4)
+    cx.end()
+  }
+  if p.visible("mode") {
+    cx.column("mode", Style.new().gap(gap))
+    t.label(mut cx, "Quality")
+    let labels = ["Low", "Medium", "High"]
+    var options: List[Item[Msg]] = []
+    for i in 0..3 {
+      options.push(Item[Msg].new("{i}", labels[i], Msg.Quality(i)))
+    }
+    var tabs = t
+    tabs.size = if w<200 {
+      10
+    } else if w<250 {
+      11
+    } else {
+      13
+    }
+    tabs.tabs(mut cx, "quality", options, "{p.quality}")
+    highlight(p, mut cx, "mode", 4)
+    cx.end()
+  }
+  if p.visible("gain") {
+    cx.column("gain", Style.new().gap(gap))
+    t.label(mut cx, "Volume")
+    gain(p, mut cx, t, w, false)
+    highlight(p, mut cx, "gain", 4)
+    cx.end()
+  }
+  if p.visible("alerts") {
+    cx.stack("alerts", Style.new())
+    t.toggle(mut cx, "value", "Notifications", p.alerts, Msg.Alerts)
+    highlight(p, mut cx, "alerts", t.radius)
+    cx.end()
+  }
+  if p.visible("hints") {
+    cx.stack("hints", Style.new())
+    t.toggle(mut cx, "value", "Hints", p.hints, Msg.Hints)
+    highlight(p, mut cx, "hints", t.radius)
+    cx.end()
+  }
+  if p.visible("apply") {
+    cx.stack("apply", Style.new())
+    cx.button(
+      "save",
+      "Save",
+      Msg.Apply,
+      t.action(true).height(if short {
+        30
+      } else {
+        36
+      })
+    )
+    highlight(p, mut cx, "apply", t.radius)
+    cx.end()
+  }
+}
+
+fn game(p: Panels, cx: mut View[Msg], t: Kit, w: Int, short: Bool) -> Unit {
+  let primary = t.action(true).height(if short {
+    30
+  } else {
+    36
+  })
+  let secondary = t.action(false).height(if short {
+    30
+  } else {
+    36
+  })
+  if p.home {
+    cx.button("start", "Start game", Msg.Resume, primary)
+    return
+  }
+  if p.visible("chapter") {
+    cx.row("chapter", Style.new().height(23).align(Align.Center).gap(4))
+    cx.label(
+      "Mountain Pass",
+      t.text().size(if w<185 {
+        11
+      } else {
+        13
+      }).w(grow())
+    )
+    cx.label("Chapter 03", t.text().w(Length.Fit).size(12).ink(t.dim))
+    highlight(p, mut cx, "chapter", 4)
+    cx.end()
+  }
+  if p.visible("resume") {
+    cx.stack("resume", Style.new())
+    cx.button(
+      "press",
+      if p.running {
+        "Pause"
+      } else {
+        "Resume"
+      },
+      Msg.Resume,
+      primary
+    )
+    highlight(p, mut cx, "resume", t.radius)
+    cx.end()
+  }
+  if p.visible("save") {
+    cx.stack("save", Style.new())
+    cx.button("press", "Save game", Msg.Save, secondary)
+    highlight(p, mut cx, "save", t.radius)
+    cx.end()
+  }
+  if p.visible("gear") {
+    cx.stack("gear", Style.new())
+    cx.button("press", "Settings", Msg.Settings, secondary)
+    highlight(p, mut cx, "gear", t.radius)
+    cx.end()
+  }
+  if p.visible("leave") {
+    cx.stack("leave", Style.new())
+    cx.button("press", "Exit to menu", Msg.Leave, secondary)
+    highlight(p, mut cx, "leave", t.radius)
+    cx.end()
+  }
+}
+
+pub(pkg) fn render(p: Panels, cx: mut View[Msg], theme: Kit, width: Int, height: Int) -> Unit {
+  let look = p.looks[p.kit]
+  let short = height<366
+  let border = if short || width<=245 {
+    7
+  } else {
+    14
+  }
+  let card_w = (width - border * 2).max(1).min(if short {
+    440
+  } else {
+    360
+  })
+  let padding = if short {
+    look.padding.min(10)
+  } else {
+    look.padding
+  }
+  let inner = (card_w - 2 * padding).max(1)
+  let gap = if short {
+    5
+  } else if inner<230 {
+    9
+  } else {
+    11
+  }
+  var t = theme
+  t.radius = look.radius * 62 / 100
+  let has_cover = if p.kit==0 {
+    p.visible("art")
+  } else {
+    p.kit==2 && p.visible("scene")
+  }
+  let split = short && width>=394 && has_cover
+  let w = if split {
+    (inner - 14) / 2
+  } else {
+    inner
+  }
+  // Reduce the cover before making a medium-height panel scroll.
+  // Keep the controls reachable on a 2x display with a system titlebar.
+  let natural = if p.kit==0 {
+    inner * 100 / 213
+  } else {
+    inner * 100 / 240
+  }
+  var room = height - 2 * (border + padding)
+  if p.kit==0 {
+    let rows = ["name", "wave", "time", "play", "volume"]
+    let sizes = [42, 32, 32, 44, 26]
+    for i in 0..rows.len() {
+      if p.visible(rows[i]) {
+        room -= sizes[i] + gap
+      }
+    }
+  } else if p.home {
+    room -= 36 + gap
+  } else {
+    if p.visible("chapter") {
+      room -= 23 + gap
+    }
+    for k in ["resume", "save", "gear", "leave"] {
+      if p.visible(k) {
+        room -= 36 + gap
+      }
+    }
+  }
+  let art_h = if short {
+    76
+  } else {
+    natural.min(room.max(76))
+  }
+  let shadow = if p.dark {
+    alpha(rgb(0x0d0a23), 0.40f32)
+  } else {
+    alpha(rgb(0x493b8f), 0.18f32)
+  }
+  var card = t.text().width(card_w).pad(padding).gap(gap).radius(look.radius).surface(t.panel).border(t.rule, 1)
+  if t.motion {
+    card = card.transition(Property.Radius, Motion.out(170)).transition(Property.Background, Motion.out(170))
+  }
+  if p.shadow {
+    card = card.shadow(shadow, 14, 7)
+  }
+  let files = ["player", "settings", "pause"]
+  cx.column("stage", Style.new().min_height(height).width(card_w).padding(0, border).justify(Align.Center))
+  cx.column(files[p.kit], card)
+  cx.name(p.title())
+  let items = entries(p.kit)
+  var count = 0
+  for item in items {
+    if p.visible(item.id) {
+      count += 1
+    }
+  }
+  if count==0 && !p.home {
+    cx.label("No components", t.text().ink(t.dim).height(30))
+  } else {
+    if split {
+      cx.row("compact", Style.new().gap(14).align(Align.Center))
+      let height = if p.kit==0 {
+        149
+      } else {
+        153
+      }
+      cover(p, mut cx, t, inner - w - 14, height, p.kit==2)
+      cx.column("controls", Style.new().width(w).gap(gap))
+    } else if has_cover {
+      cover(p, mut cx, t, w, art_h, p.kit==2)
+    }
+    match p.kit {
+      0 => track(p, mut cx, t, w, short)
+      1 => settings(p, mut cx, t, w, short)
+      _ => game(p, mut cx, t, w, short)
+    }
+    if split {
+      cx.end()
+      cx.end()
+    }
+  }
+  cx.end()
+  cx.end()
+}

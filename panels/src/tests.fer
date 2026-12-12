@@ -1,0 +1,323 @@
+use draw.{Color, Rect}
+use ui.scene.{Font, Scene, Span, Kind}
+use ui.view.{Surface, View, Event}
+use ui.edit.Key
+use ui.Pointer
+
+use pkg.{Panels, Msg, entries}
+use ui_kit.rgb
+
+struct Metrics {
+}
+impl Font for Metrics {
+  fn width(self, text: String, size: Int) -> Int {
+    return text.len() * size / 2
+  }
+  fn height(self, text: String, size: Int) -> Int {
+    return size
+  }
+  fn baseline(self, text: String, size: Int) -> Int {
+    return size * 3 / 4
+  }
+  fn hit(self, text: String, size: Int, x: Int) -> Int {
+    return (2 * x / size).clamp(0, text.len())
+  }
+  fn caret(self, text: String, size: Int, at: Int) -> Int {
+    return at * size / 2
+  }
+  fn selection(self, text: String, size: Int, start: Int, end: Int) -> List[Span] {
+    return [Span { x: start * size / 2, width: (end - start) * size / 2 }]
+  }
+  fn text(self, scene: mut Scene, text: String, x: Int, baseline: Int, size: Int, color: Color) -> Unit {
+    if !text.is_empty() {
+      scene.glyph(
+        1,
+        Rect.new(f(x), f(baseline - size * 3 / 4), f(self.width(text, size)), f(size)),
+        Rect.full_uv(),
+        color
+      )
+    }
+  }
+}
+fn f(i: Int) -> f32 {
+  return i.to_f64().to_f32()
+}
+
+fn layout(ui: mut Surface[Msg], p: Panels, key: String, w: Int, h: Int) -> Unit {
+  var cx = ui.view()
+  p.render(mut cx, key, w, h)
+  ui.build(cx)
+  ui.layout(Rect.new(f(0), f(0), f(w), f(h)), 1.0f32, 0.0, Metrics {})
+}
+
+fn click(ui: mut Surface[Msg], path: String) -> List[Msg] {
+  let r = ui.inspect(path).expect_some("control").bounds
+  let x = r.x + r.w * 0.5f32
+  let y = r.y + r.h * 0.5f32
+  let _ = ui.dispatch(Event.Pointer(Pointer.Down, x, y))
+  return ui.dispatch(Event.Pointer(Pointer.Up, x, y)).messages
+}
+fn contains_text(ui: Surface[Msg], value: String) -> Bool {
+  for n in ui.semantics() {
+    if n.name==value {
+      return true
+    }
+  }
+  return false
+}
+
+#[test("the default blue player matches timing, geometry, art, transport and volume")]
+fn player() -> Unit {
+  let p = Panels.new()
+  expect.equal(p.accent(), rgb(0x3477db))
+  expect.equal(p.duration(), 218)
+  expect.equal(p.gain(), 0.68f32)
+  var ui: Surface[Msg] = Surface.new()
+  layout(mut ui, p, "sample", 520, 480)
+  expect.equal(ui.diagnostics().is_empty(), true)
+  expect.equal(contains_text(ui, "1:14"), true)
+  expect.equal(contains_text(ui, "3:38"), true)
+  expect.equal(contains_text(ui, "After Sunset"), true)
+  expect.equal(contains_text(ui, "North Shore"), true)
+  expect.equal(contains_text(ui, "68%"), true)
+  let card = ui.inspect("/sample/stage/player").expect_some("card")
+  expect.equal(card.bounds.w, 360.0f32)
+  expect.equal(card.bounds.x, 80.0f32)
+  expect.equal((card.bounds.y * 2.0f32 + card.bounds.h - 480.0f32).abs()<=1.0f32, true)
+  let scene = ui.snapshot(520, 480, Metrics {})
+  expect.equal(scene.balanced(), true)
+  var images: List[Int] = []
+  for prim in scene.items {
+    if prim.kind==Kind.Image {
+      images.push(prim.texture)
+    }
+  }
+  expect.equal(images, [1])
+  expect.equal(click(mut ui, "/sample/stage/player/play/play/press"), [Msg.Play])
+  expect.equal(click(mut ui, "/sample/stage/player/play/previous/press"), [Msg.Previous])
+  expect.equal(click(mut ui, "/sample/stage/player/play/next/press"), [Msg.Next])
+  expect.equal(click(mut ui, "/sample/stage/player/name/like/press"), [Msg.Like])
+  expect.equal(click(mut ui, "/sample/stage/player/volume/mute/press"), [Msg.Mute])
+  expect.equal(ui.set_slider("/sample/stage/player/time/position/value", 0.5f32).messages, [Msg.Seek(0.5f32)])
+}
+
+#[test("switching tracks wraps, retains likes and requested gain, and hides transport safely")]
+fn audio() -> Unit {
+  var p = Panels.new()
+  p.update(Msg.Like)
+  p.update(Msg.Play)
+  p.update(Msg.Previous)
+  expect.equal(p.track, 2)
+  expect.equal(p.duration(), 206)
+  expect.equal(p.position, 0.0f32)
+  expect.equal(p.playing, true)
+  p.update(Msg.Next)
+  expect.equal(p.track, 0)
+  expect.equal(p.liked[0], true)
+  p.update(Msg.Next)
+  expect.equal(p.duration(), 184)
+  p.update(Msg.Seek(1.2f32))
+  expect.equal(p.position, 1.0f32)
+  p.update(Msg.Mute)
+  expect.equal(p.gain(), 0.0f32)
+  expect.equal(p.volume, 0.68f32)
+  p.update(Msg.Volume(0.2f32))
+  expect.equal(p.muted, false)
+  expect.equal(p.gain(), 0.2f32)
+  p.update(Msg.Volume(0.0f32))
+  p.update(Msg.Mute)
+  expect.equal(p.gain(), 0.68f32)
+  p.update(Msg.Part("play"))
+  expect.equal(p.playing, false)
+  expect.equal(p.source().contains("Msg.Play"), false)
+  p.update(Msg.Part("wave"))
+  expect.equal(p.source().contains("cx.meter"), true)
+}
+
+#[test("component visibility and appearance persist independently per kit")]
+fn appearances() -> Unit {
+  var ui: Surface[Msg] = Surface.new()
+  var p = Panels.new()
+  layout(mut ui, p, "parts", 230, 448)
+  expect.equal(click(mut ui, "/parts/list/art/toggle"), [Msg.Part("art")])
+  p.update(Msg.Part("art"))
+  p.update(Msg.Hue(4))
+  p.update(Msg.Radius(0.5f32))
+  p.update(Msg.Padding(1.0f32))
+  p.update(Msg.Animate)
+  p.update(Msg.Rename("My music"))
+  expect.equal(p.title(), "My music")
+  expect.equal(p.source().contains(".pad(24).radius(14)"), true)
+  expect.equal(p.source().contains("cx.image"), false)
+  expect.equal(p.source().contains("Motion.out"), false)
+  p.switch_kit(1)
+  expect.equal(p.title(), "Settings")
+  expect.equal(p.accent(), rgb(0x138571))
+  expect.equal(p.animated(), true)
+  p.switch_kit(2)
+  expect.equal(p.filename(), "pause.fer")
+  p.switch_kit(0)
+  expect.equal(p.title(), "My music")
+  expect.equal(p.accent(), rgb(0xce4476))
+  expect.equal(p.visible("art"), false)
+  expect.equal(p.animated(), false)
+  p.update(Msg.Rename(""))
+  expect.equal(p.title(), "Player")
+  let code = p.source()
+  p.update(Msg.Host("undo"))
+  expect.equal(p.source(), code)
+}
+
+#[test("properties route title, five swatches, continuous sliders and animation")]
+fn properties() -> Unit {
+  var ui: Surface[Msg] = Surface.new()
+  layout(mut ui, Panels.new(), "look", 260, 444)
+  expect.equal(ui.focus("/look/form/title/text"), true)
+  let _ = ui.dispatch(Event.Press(Key.SelectAll))
+  expect.equal(ui.dispatch(Event.Text("Night")).messages, [Msg.Rename("Night")])
+  for i in 0..5 {
+    expect.equal(click(mut ui, "/look/form/accent/swatches/hue-{i}/pick"), [Msg.Hue(i)])
+  }
+  expect.equal(ui.set_slider("/look/form/radius/slider/value", 0.2f32).messages, [Msg.Radius(0.2f32)])
+  expect.equal(ui.set_slider("/look/form/padding/slider/value", 0.1f32).messages, [Msg.Padding(0.1f32)])
+  expect.equal(click(mut ui, "/look/form/animation/motion/toggle"), [Msg.Animate])
+}
+
+#[test("settings and pause controls change state, preserve saves, and navigate")]
+fn settings() -> Unit {
+  var ui: Surface[Msg] = Surface.new()
+  var p = Panels.new()
+  p.switch_kit(1)
+  layout(mut ui, p, "sample", 460, 470)
+  let root = "/sample/stage/settings"
+  expect.equal(click(mut ui, root + "/mode/quality/2"), [Msg.Quality(2)])
+  expect.equal(click(mut ui, root + "/alerts/value/toggle"), [Msg.Alerts])
+  expect.equal(click(mut ui, root + "/hints/value/toggle"), [Msg.Hints])
+  expect.equal(click(mut ui, root + "/apply/save"), [Msg.Apply])
+  p.update(Msg.Profile("Kira"))
+  p.update(Msg.Quality(2))
+  p.update(Msg.Hints)
+  p.update(Msg.Apply)
+  p.update(Msg.Profile("Nika"))
+  let saved = p.saved_profile.expect_some("profile")
+  expect.equal(saved.name, "Kira")
+  expect.equal(saved.hints, true)
+  expect.equal(saved.quality, 2)
+  p.switch_kit(2)
+  layout(mut ui, p, "sample", 460, 470)
+  expect.equal(contains_text(ui, "Pause"), true)
+  expect.equal(click(mut ui, "/sample/stage/pause/resume/press"), [Msg.Resume])
+  p.update(Msg.Resume)
+  expect.equal(p.running, true)
+  p.update(Msg.Save)
+  expect.equal(p.saved_game, true)
+  p.update(Msg.Leave)
+  layout(mut ui, p, "sample", 460, 470)
+  expect.equal(contains_text(ui, "Start game"), true)
+  p.update(Msg.Part("scene"))
+  expect.equal(p.source().contains("cx.image"), false)
+  layout(mut ui, p, "sample", 460, 470)
+  expect.equal(click(mut ui, "/sample/stage/pause/start"), [Msg.Resume])
+  p.update(Msg.Resume)
+  p.update(Msg.Settings)
+  expect.equal(p.kit, 1)
+}
+
+#[test("empty states and compact scroll areas stay usable at the docking minimum")]
+fn compact() -> Unit {
+  var p = Panels.new()
+  for i in 0..3 {
+    p.switch_kit(i)
+    for (key, w) in [("parts", 156), ("sample", 236), ("look", 170), ("source", 165)] {
+      var ui: Surface[Msg] = Surface.new()
+      layout(mut ui, p, key, w, 100)
+      expect.equal(ui.diagnostics().is_empty(), true)
+      let scroll = ui.dispatch(Event.Wheel(f(50), f(50), f(80)))
+      expect.equal(scroll.consumed, true)
+      layout(mut ui, p, key, w, 100)
+      let frame = ui.snapshot(w, 100, Metrics {})
+      expect.equal(frame.balanced(), true)
+      expect.equal(frame.items.is_empty(), false)
+      for item in frame.items {
+        expect.equal(item.clip.w<=w && item.clip.h<=100, true)
+      }
+    }
+    for part in entries(i) {
+      if p.visible(part.id) {
+        p.update(Msg.Part(part.id))
+      }
+    }
+    var empty: Surface[Msg] = Surface.new()
+    layout(mut empty, p, "sample", 410, 200)
+    expect.equal(contains_text(empty, "No components"), true)
+    expect.equal(p.source().contains("No components"), true)
+  }
+}
+
+#[test("generated fragments escape interpolation and reflect live settings")]
+fn code() -> Unit {
+  var p = Panels.new()
+  p.update(Msg.Rename(r#"Test {x} "a""#))
+  let source = p.source()
+  expect.equal(source.contains(r#"Test {{x}} \"a\""#), true)
+  expect.equal(source.contains("kit.motion = true"), true)
+  expect.equal(source.contains("0.6800f32"), true)
+  p.switch_kit(1)
+  p.update(Msg.Profile("Olga"))
+  expect.equal(p.source().contains("Olga"), true)
+}
+
+#[test("code view wraps near arguments without splitting short identifiers or escaping literals")]
+fn wrap_preview() -> Unit {
+  let line = "  kit.button(mut cx, \"name\", \"Name\", Msg.Apply)"
+  let display = pkg.panels.soft_wrap(line, 28)
+  expect.equal(display.contains("\n    "), true)
+  expect.equal(display.contains("Msg.Apply)"), true)
+  expect.equal(display.contains("\"Name\""), true)
+  expect.equal(pkg.panels.soft_wrap(line, 200), line)
+}
+
+#[test("hover follows component geometry for every kit and never changes layout")]
+fn hover() -> Unit {
+  var p = Panels.new()
+  p.update(Msg.Part("wave"))
+  for i in 0..3 {
+    p.switch_kit(i)
+    var list: Surface[Msg] = Surface.new()
+    layout(mut list, p, "parts", 211, 438)
+    var ui: Surface[Msg] = Surface.new()
+    layout(mut ui, p, "sample", 421, 490)
+    let root = "/sample/stage/" + ["player", "settings", "pause"][i]
+    let card = ui.inspect(root).expect_some("card").bounds
+    for item in entries(i) {
+      let bounds = list.inspect("/parts/list/" + item.id).expect_some("item").bounds
+      let y = f64.from(bounds.y).try_to_int().unwrap_or(-1)
+      expect.equal(p.hover_part(y, 211, 438), true)
+      expect.equal(p.hover_part(y + 10, 211, 438), false)
+      expect.equal(p.hovered, item.id)
+      layout(mut ui, p, "sample", 421, 490)
+      expect.equal(ui.diagnostics().is_empty(), true)
+      expect.equal(ui.inspect(root).expect_some("sample").bounds, card)
+      let r = ui.inspect(root + "/" + item.id + "/outline").expect_some(item.id).bounds
+      expect.equal(r.w>100.0f32 && r.h>15.0f32, true)
+      expect.equal(ui.snapshot(421, 490, Metrics {}).balanced(), true)
+    }
+    expect.equal(p.hover_part(-1, 211, 438), true)
+    expect.equal(p.hover_part(52, 211, 100), false)
+    expect.equal(p.hover_part(3, 211, 438), false)
+  }
+}
+
+#[test("at 2x laptop heights the art shrinks before transport or menu controls scroll")]
+fn small_screen() -> Unit {
+  var p = Panels.new()
+  var ui: Surface[Msg] = Surface.new()
+  for kit in [0, 2] {
+    p.switch_kit(kit)
+    for height in [366, 374, 388, 404, 438] {
+      layout(mut ui, p, "sample", 426, height)
+      let stage = ui.inspect("/sample/stage").expect_some("stage")
+      expect.equal(stage.bounds.h<=f(height) + 1.0f32, true)
+    }
+  }
+}
