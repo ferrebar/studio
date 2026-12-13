@@ -91,7 +91,7 @@ A pending drag is discarded. Invalid layouts revert to the defaults.
 - [model.fer](src/model.fer) handles input and commands. [chrome.fer](src/chrome.fer)
   draws headers and tooltips. [player.fer](src/player.fer) synchronizes audio.
 - [main.fer](src/main.fer) registers cover art, the icon atlas and the grid.
-  Run `sh assets/grid.sh` to rebuild the shader with glslc and spirv-val.
+  Run `sh assets/grid.sh` to rebuild the shader with slangc and spirv-val.
   Use `python3 assets/music.py` with NumPy and FFmpeg to regenerate the music.
 
 ## Checks
